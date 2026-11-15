@@ -1,0 +1,33 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run app locally (mocked)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File ${workspaceFolder}/scripts/run-local.ps1",
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Run unit tests",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python -m pytest",
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "Run E2E tests (app must be running)",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python -m pytest tests_e2e --override-ini=testpaths=tests_e2e --no-cov -q",
+      "problemMatcher": [],
+      "group": "test"
+    },
+    {
+      "label": "Lint and type-check",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/Scripts/python -m ruff check . ; ${workspaceFolder}/.venv/Scripts/python -m mypy",
+      "problemMatcher": []
+    }
+  ]
+}

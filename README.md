@@ -105,6 +105,8 @@ The capture scenarios, privacy rules, and media constraints are documented in [S
 
 ## 🚀 Run it locally
 
+> **Step-by-step guide:** [RUN_LOCALLY.md](RUN_LOCALLY.md) — setup, commands, VS Code tasks, and troubleshooting.
+
 One command. It creates `.venv`, installs dependencies the first time, and starts the app with **every external service mocked** — no Google account, no OpenAI key, no network calls.
 
 ```powershell

@@ -1,0 +1,35 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "App (local, mocked)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["advisory.web:app", "--app-dir", "src", "--host", "127.0.0.1", "--port", "8000"],
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "env": {
+        "ADVISORY_ENVIRONMENT": "local",
+        "ADVISORY_AUTH_MODE": "development",
+        "ADVISORY_TEST_ACCOUNT_EMAIL": "example@test.com",
+        "ADVISORY_ADMIN_EMAILS": "example@test.com",
+        "ADVISORY_REPOSITORY_BACKEND": "memory",
+        "ADVISORY_AI_PROVIDER": "mock",
+        "ADVISORY_JOB_FETCHER": "mock",
+        "ADVISORY_SEED_DEMO_DATA": "true",
+        "OPENAI_API_KEY": ""
+      },
+      "justMyCode": true
+    },
+    {
+      "name": "Unit tests (pytest)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q", "--no-cov"],
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe"
+    }
+  ]
+}
