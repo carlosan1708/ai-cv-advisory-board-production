@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol, cast
@@ -53,7 +53,7 @@ from advisory.ai_audit import (
     AuditStatus,
     InMemoryAiAuditRepository,
 )
-from advisory.auth import IdentityVerifier, UserIdentity
+from advisory.auth import TEST_ACCOUNT_SUBJECT, IdentityVerifier, UserIdentity
 from advisory.budget import BudgetExceededError, BudgetLedger, InMemoryBudgetLedger, Pricing
 from advisory.career import (
     MAX_ANSWER_NOTES,
@@ -61,6 +61,7 @@ from advisory.career import (
     AnswerNoteInput,
     Application,
     ApplicationCreate,
+    ApplicationStatus,
     ApplicationUpdate,
     SavedBoardReview,
 )
@@ -96,6 +97,7 @@ from advisory.job_preview import (
     JobIdentifier,
     OpenAiJobIdentifier,
 )
+from advisory.mocks import MOCK_MODEL_PREFIX, MockJobDescriptionFetcher, MockOpenAiStructuredClient
 from advisory.observability import emit
 from advisory.practice import (
     MAX_BATCH,
@@ -172,7 +174,9 @@ async def browser_security(
 
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
-identity_verifier = IdentityVerifier(settings.auth_mode, settings.google_oauth_client_id)
+identity_verifier = IdentityVerifier(
+    settings.auth_mode, settings.google_oauth_client_id, test_email=settings.test_account_email
+)
 admin_emails = {email.strip().casefold() for email in settings.admin_emails.split(",") if email.strip()}
 if settings.repository_backend == "firestore":
     career_repository: CareerRepository = GoogleCareerRepository(settings.gcp_project, settings.cv_bucket)
@@ -248,6 +252,8 @@ def application_payload(item: Application) -> dict[str, object]:
 
 
 def job_description_fetcher() -> JobDescriptionFetcher:
+    if settings.job_fetcher == "mock":
+        return cast(JobDescriptionFetcher, MockJobDescriptionFetcher())
     return JobDescriptionFetcher(
         max_response_bytes=settings.max_job_page_bytes,
         max_chars=settings.max_input_chars,
@@ -259,23 +265,31 @@ def tracker_service() -> TrackerService:
 
 
 def ai_pricing(*, free_tier: bool = False) -> Pricing:
+    prefix = MOCK_MODEL_PREFIX if settings.ai_provider == "mock" else ""
     if free_tier:
         return Pricing(
-            model=settings.free_openai_model,
+            model=prefix + settings.free_openai_model,
             version="settings",
             input_micro_usd_per_million=settings.free_openai_input_micro_usd_per_million,
             output_micro_usd_per_million=settings.free_openai_output_micro_usd_per_million,
         )
     return Pricing(
-        model=settings.openai_model,
+        model=prefix + settings.openai_model,
         version="settings",
         input_micro_usd_per_million=settings.openai_input_micro_usd_per_million,
         output_micro_usd_per_million=settings.openai_output_micro_usd_per_million,
     )
 
 
+def uses_model() -> bool:
+    """True when AI features go through the OpenAI code path (the real API or its offline mock)."""
+    return settings.ai_provider != "rules"
+
+
 @lru_cache(maxsize=2)
 def openai_client(model: str) -> OpenAiStructuredClient:
+    if settings.ai_provider == "mock":
+        return cast(OpenAiStructuredClient, MockOpenAiStructuredClient(model))
     return OpenAiStructuredClient(
         api_key=settings.openai_api_key.get_secret_value(),
         model=model,
@@ -285,7 +299,7 @@ def openai_client(model: str) -> OpenAiStructuredClient:
 
 
 def ai_reviewer(*, free_tier: bool = False) -> AiReviewer:
-    if settings.environment == "production":
+    if uses_model():
         model = settings.free_openai_model if free_tier else settings.openai_model
         return OpenAiReviewer(openai_client(model))
     return DeterministicAiReviewer()
@@ -313,7 +327,7 @@ def member_ai_service() -> BudgetedAiService:
 
 def member_cv_service() -> BudgetedCvService:
     reviewer: CvReviewer
-    if settings.environment == "production":
+    if uses_model():
         reviewer = OpenAiCvReviewer(openai_client(settings.openai_model))
     else:
         reviewer = DeterministicCvReviewer()
@@ -1173,7 +1187,7 @@ def guided_review_page(request: Request) -> HTMLResponse:
 
 
 def cv_interviewer() -> CvInterviewer:
-    if settings.environment == "production":
+    if uses_model():
         return OpenAiCvInterviewer(
             openai_client(settings.openai_model),
             draft_output_tokens=settings.ai_max_draft_output_tokens,
@@ -1346,7 +1360,7 @@ def get_application_board_review(request: Request, application_id: str) -> dict[
 
 
 def job_identifier() -> JobIdentifier:
-    if settings.environment == "production":
+    if uses_model():
         return OpenAiJobIdentifier(openai_client(settings.free_openai_model))
     return HeuristicJobIdentifier()
 
@@ -1397,7 +1411,7 @@ async def job_preview(
 
 
 def card_generator() -> CardGenerator:
-    if settings.environment == "production":
+    if uses_model():
         return OpenAiCardGenerator(openai_client(settings.openai_model))
     return DeterministicCardGenerator()
 
@@ -1773,3 +1787,59 @@ def api_analyze(cv_text: str = Form(...), job_text: str = Form(...)) -> JSONResp
     except InputError as exc:
         return JSONResponse({"error": str(exc)}, status_code=422)
     return JSONResponse({"run_id": run_id, "assessment": assessment.model_dump()})
+
+
+def seed_demo_workspace(owner: str = TEST_ACCOUNT_SUBJECT) -> None:
+    """Give the local test account a sample CV and a few applications (only when it is empty)."""
+    if career_repository.list_cv_versions(owner) or career_repository.list_applications(owner):
+        return
+    version = tracker_service().create_cv_version(
+        owner,
+        label="Sample CV · Alex Morgan",
+        filename="alex-morgan-cv.txt",
+        content_type="text/plain",
+        content=DEMO_CV.encode(),
+    )
+    today = datetime.now(UTC).date()
+    applied = career_repository.create_application(
+        owner,
+        ApplicationCreate(
+            company="Northwind AI",
+            role="Senior AI Platform Engineer",
+            status=ApplicationStatus.APPLIED,
+            cv_version_id=version.id,
+            applied_date=today,
+            next_action="Follow up with the recruiter",
+            next_action_due=today + timedelta(days=5),
+        ),
+    )
+    career_repository.update_application(
+        owner,
+        applied.id,
+        ApplicationUpdate(job_description=DEMO_JOB, job_description_filename="northwind-posting.txt"),
+    )
+    career_repository.create_application(
+        owner,
+        ApplicationCreate(
+            company="Contoso",
+            role="Machine Learning Engineer",
+            cv_version_id=version.id,
+            job_url="https://careers.contoso.example/jobs/machine-learning-engineer",
+        ),
+    )
+    career_repository.create_application(
+        owner,
+        ApplicationCreate(
+            company="Fabrikam",
+            role="Data Scientist",
+            status=ApplicationStatus.INTERVIEWING,
+            cv_version_id=version.id,
+            job_url="https://boards.greenhouse.io/fabrikam/jobs/data-scientist",
+            next_action="Prepare a project story",
+        ),
+    )
+    emit("demo.seeded", user_id=owner)
+
+
+if settings.seed_demo_data:
+    seed_demo_workspace()

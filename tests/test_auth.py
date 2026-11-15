@@ -13,7 +13,8 @@ def request(headers: dict[str, str] | None = None) -> Request:
 
 def test_development_identity_is_explicit_and_header_scoped() -> None:
     verifier = IdentityVerifier("development", "")
-    assert verifier.verify(request()).subject == "preview-user"
+    default = verifier.verify(request())
+    assert (default.subject, default.email) == ("example-test-user", "example@test.com")
     assert verifier.verify(request({"x-advisory-user": "alice"})).subject == "alice"
 
 
@@ -32,7 +33,7 @@ def test_google_identity_uses_stable_subject_not_email(monkeypatch: pytest.Monke
         "verify_oauth2_token",
         lambda token, google_request, audience: {
             "sub": "google-subject-123",
-            "email": "person@example.com",
+            "email": "example+person@test.com",
             "iss": "https://accounts.google.com",
         },
     )
@@ -40,7 +41,7 @@ def test_google_identity_uses_stable_subject_not_email(monkeypatch: pytest.Monke
         request({"authorization": "Bearer signed-token"})
     )
     assert identity.subject == "google-subject-123"
-    assert identity.email == "person@example.com"
+    assert identity.email == "example+person@test.com"
     cookie_identity = IdentityVerifier("google", "client-id").verify(
         request({"cookie": "advisory_session=signed-token"})
     )

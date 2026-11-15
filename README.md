@@ -103,24 +103,47 @@ The capture scenarios, privacy rules, and media constraints are documented in [S
 
 ---
 
-## 🚀 Quick start
+## 🚀 Run it locally
+
+One command. It creates `.venv`, installs dependencies the first time, and starts the app with **every external service mocked** — no Google account, no OpenAI key, no network calls.
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
-playwright install chromium
-uvicorn src.advisory.web:app --reload
+# Windows (PowerShell)
+git clone https://github.com/carlosan1708/ai-cv-advisory-board-production.git
+cd ai-cv-advisory-board-production
+.\scripts\run-local.ps1
 ```
 
-Open `http://127.0.0.1:8000`.
+```bash
+# macOS / Linux / Git Bash
+./scripts/run-local.sh
+```
 
-Local mode uses in-memory adapters, a development identity, deterministic reviewers, and synthetic demo data. It does not require Google credentials, Firestore, Cloud Storage, or a paid model call.
+Open `http://127.0.0.1:8000/dashboard`. You are signed in as the test account **`example@test.com`** (also the admin), with a sample CV and three applications already in the pipeline.
+
+Options: `-Port 8010` / `PORT=8010`, `-Empty` / `EMPTY=1` (start with an empty workspace), `-Rules` / `RULES=1` (rule-based AI instead of the OpenAI mock). If PowerShell blocks the script, run `powershell -ExecutionPolicy Bypass -File .\scripts\run-local.ps1`.
+
+### What is mocked locally
+
+| Production service | Local mock | Setting |
+| --- | --- | --- |
+| Google sign-in | Development identity, always `example@test.com` | `ADVISORY_AUTH_MODE=development`, `ADVISORY_TEST_ACCOUNT_EMAIL` |
+| Firestore (applications, budgets, access, audit) | In-memory repositories (reset on restart) | `ADVISORY_REPOSITORY_BACKEND=memory` |
+| Cloud Storage (CV files) | In-memory file store | `ADVISORY_REPOSITORY_BACKEND=memory` |
+| OpenAI API | `MockOpenAiStructuredClient`: the real prompts and JSON-schema validation run, the answer comes from the rule-based engines. Reports show the model as `mock:gpt-6.1-terra`. | `ADVISORY_AI_PROVIDER=mock` (or `rules`) |
+| Downloading job pages | `MockJobDescriptionFetcher`: builds a realistic posting from the link (role from the path, company from the host). Use a host containing `blocked` to test the "site can't be read" path. | `ADVISORY_JOB_FETCHER=mock` |
+| Secret Manager | Not used; local runs need no key | — |
+
+The mocks live in [`src/advisory/mocks.py`](src/advisory/mocks.py). Production refuses to start with any of them: `ADVISORY_ENVIRONMENT=production` requires the real OpenAI API, live job pages, and no demo data.
+
+**Test accounts.** Every test and local account uses `example@test.com`. Tests that need several distinct users use plus-addresses of it (`example+alice@test.com`, `example+admin@test.com`). No real personal email appears in tests or local defaults.
+
+To use plain `uvicorn` instead of the script, copy [`.env.example`](.env.example) to `.env` and run `uvicorn advisory.web:app --reload --app-dir src`.
 
 ### Requirements
 
-- Python 3.11+
-- A Chromium browser for Playwright
+- Python 3.11+ (3.12 recommended)
+- A Chromium browser for Playwright E2E tests: `.venv\Scripts\python -m playwright install chromium`
 - Google Cloud credentials only when running the production adapters
 
 Production configuration and rollout checks are documented in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
@@ -134,6 +157,7 @@ ruff check .
 mypy
 pytest
 python -m evals.runner
+# E2E: start the app with .\scripts\run-local.ps1 -Empty in one terminal, then:
 pytest tests_e2e --override-ini='testpaths=tests_e2e' --no-cov -q
 ```
 

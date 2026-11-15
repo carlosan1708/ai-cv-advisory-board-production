@@ -200,7 +200,7 @@ def test_admin_page_and_development_session() -> None:
     assert "Know what the app is doing" in page.text
     assert "Recent AI reviews" in page.text
     session = client.get("/api/session").json()
-    assert session == {"email": "carlosan.1708@gmail.com", "access": "approved", "role": "admin"}
+    assert session == {"email": "example@test.com", "access": "approved", "role": "admin"}
 
 
 def test_admin_usage_is_private_and_exposes_only_operational_review_metadata(
@@ -241,7 +241,7 @@ def test_admin_usage_is_private_and_exposes_only_operational_review_metadata(
 def test_non_admin_cannot_read_ai_usage() -> None:
     response = client.get(
         "/api/admin/usage",
-        headers={"x-advisory-user": "alice", "x-advisory-email": "alice@example.com"},
+        headers={"x-advisory-user": "alice", "x-advisory-email": "example+alice@test.com"},
     )
     assert response.status_code == 403
 
@@ -286,7 +286,7 @@ def test_cross_site_mutations_are_blocked() -> None:
 def test_non_admin_cannot_list_access_records() -> None:
     response = client.get(
         "/api/admin/access",
-        headers={"x-advisory-user": "alice", "x-advisory-email": "alice@example.com"},
+        headers={"x-advisory-user": "alice", "x-advisory-email": "example+alice@test.com"},
     )
     assert response.status_code == 403
 
@@ -703,8 +703,9 @@ def test_free_review_uses_low_cost_model_and_members_use_stronger_model(
 ) -> None:
     free = web.free_ai_service()
     member = web.member_ai_service()
-    assert free.pricing.model == web.settings.free_openai_model == "gpt-6-luna"
-    assert member.pricing.model == web.settings.openai_model == "gpt-6.1-terra"
+    # Locally the OpenAI mock runs, so the metered model is labelled as the mock of the real one.
+    assert free.pricing.model == "mock:" + web.settings.free_openai_model == "mock:gpt-6-luna"
+    assert member.pricing.model == "mock:" + web.settings.openai_model == "mock:gpt-6.1-terra"
     assert free.maximum_cost < member.maximum_cost
 
     created: list[str] = []
@@ -713,7 +714,7 @@ def test_free_review_uses_low_cost_model_and_members_use_stronger_model(
         created.append(model)
         return model
 
-    monkeypatch.setattr(web.settings, "environment", "production")
+    monkeypatch.setattr(web.settings, "ai_provider", "openai")
     monkeypatch.setattr(web, "openai_client", fake_client)
     monkeypatch.setattr(web, "OpenAiReviewer", lambda client: client)
     assert web.ai_reviewer(free_tier=True) == "gpt-6-luna"

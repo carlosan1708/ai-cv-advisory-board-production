@@ -4,6 +4,10 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
 
+# Development-mode (local and test) identity. Never used when ADVISORY_AUTH_MODE=google.
+TEST_ACCOUNT_EMAIL = "example@test.com"
+TEST_ACCOUNT_SUBJECT = "example-test-user"
+
 
 @dataclass(frozen=True)
 class UserIdentity:
@@ -12,15 +16,16 @@ class UserIdentity:
 
 
 class IdentityVerifier:
-    def __init__(self, mode: str, google_client_id: str) -> None:
+    def __init__(self, mode: str, google_client_id: str, *, test_email: str = TEST_ACCOUNT_EMAIL) -> None:
         self.mode = mode
         self.google_client_id = google_client_id
+        self.test_email = test_email
 
     def verify(self, request: Request) -> UserIdentity:
         if self.mode == "development":
             return UserIdentity(
-                request.headers.get("x-advisory-user", "preview-user"),
-                request.headers.get("x-advisory-email", "carlosan.1708@gmail.com"),
+                request.headers.get("x-advisory-user", TEST_ACCOUNT_SUBJECT),
+                request.headers.get("x-advisory-email", self.test_email),
             )
         authorization = request.headers.get("authorization", "")
         token = authorization.removeprefix("Bearer ").strip() if authorization.startswith("Bearer ") else ""
@@ -31,7 +36,7 @@ class IdentityVerifier:
 
     def verify_token(self, token: str) -> UserIdentity:
         if self.mode == "development":
-            return UserIdentity("preview-user", "carlosan.1708@gmail.com")
+            return UserIdentity(TEST_ACCOUNT_SUBJECT, self.test_email)
         if not self.google_client_id:
             raise HTTPException(status_code=503, detail="Google sign-in is not configured")
         try:

@@ -21,7 +21,17 @@ class Settings(BaseSettings):
     repository_backend: Literal["memory", "firestore"] = "memory"
     auth_mode: Literal["development", "google"] = "development"
     google_oauth_client_id: str = ""
-    admin_emails: str = "carlosan.1708@gmail.com"
+    # Production sets its real admin list; locally the test account is the admin.
+    admin_emails: str = "example@test.com"
+    # Identity used when ADVISORY_AUTH_MODE=development (local runs and tests).
+    test_account_email: str = "example@test.com"
+    # AI: "openai" calls the API, "mock" runs the same code path against an offline fake of the API,
+    # "rules" uses the rule-based reviewers only. Defaults: openai in production, mock elsewhere.
+    ai_provider: Literal["openai", "mock", "rules"] | None = None
+    # Job links: "live" downloads the page, "mock" returns a realistic posting built from the URL.
+    job_fetcher: Literal["live", "mock"] | None = None
+    # Fill the local test account with a sample CV and applications on startup.
+    seed_demo_data: bool = False
     gcp_project: str = "ai-cv-advisory-board"
     gcp_location: str = "global"
     cv_bucket: str = "ai-cv-advisory-board-production-cvs"
@@ -53,6 +63,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_must_use_real_identity(self) -> Settings:
+        production = self.environment == "production"
+        if self.ai_provider is None:
+            self.ai_provider = "openai" if production else "mock"
+        if self.job_fetcher is None:
+            self.job_fetcher = "live" if production else "mock"
+        if production and (self.ai_provider != "openai" or self.job_fetcher != "live" or self.seed_demo_data):
+            raise ValueError("Production must use the real OpenAI API and live job pages, without demo data")
         if self.environment == "production" and self.auth_mode != "google":
             raise ValueError("ADVISORY_AUTH_MODE must be 'google' when ADVISORY_ENVIRONMENT is 'production'")
         if self.environment == "production" and not self.openai_api_key.get_secret_value():
