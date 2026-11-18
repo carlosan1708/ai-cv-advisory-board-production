@@ -235,9 +235,33 @@
     appDialog.querySelector("[data-application-submit]").textContent = application ? "Save changes" : "Add application";
     appDialog.querySelector("[data-application-optional]").open = Boolean(application);
     renderJobFile(application);
+    renderNewCv();
     document.querySelector("[data-application-error]").textContent = "";
     appDialog.showModal();
   }
+  // A CV uploaded from the application form is named after the company and today's date.
+  function newCvLabel(company) {
+    const date = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    return `${(company.trim() || "New").slice(0, 80)} CV · ${date}`;
+  }
+  function renderNewCv() {
+    const form = appDialog.querySelector("[data-application-form]");
+    const chosen = Boolean(form.elements.new_cv_file.files?.length);
+    form.elements.cv_version_id.disabled = chosen;
+    appDialog.querySelector("[data-new-cv-note]").hidden = !chosen;
+    appDialog.querySelector("[data-new-cv-label]").textContent = chosen ? newCvLabel(form.elements.company.value) : "";
+  }
+  async function uploadNewCv(file, company) {
+    const body = new FormData(); body.append("label", newCvLabel(company)); body.append("cv_file", file);
+    const version = await api("/api/cv-versions", { method: "POST", body });
+    state.cvs.unshift(version); renderCvLibrary();
+    return version;
+  }
+  appDialog.querySelector("[data-new-cv-input]").addEventListener("change", renderNewCv);
+  appDialog.querySelector("[data-application-form]").elements.company.addEventListener("input", renderNewCv);
+  appDialog.querySelector("[data-clear-new-cv]").addEventListener("click", () => {
+    appDialog.querySelector("[data-new-cv-input]").value = ""; renderNewCv();
+  });
   function renderJobFile(application) {
     const current = appDialog.querySelector("[data-job-file-current]");
     current.hidden = !application?.job_description_filename;
@@ -262,7 +286,8 @@
   });
   function applicationPayload(form) {
     const data = Object.fromEntries(new FormData(form));
-    delete data.application_id; delete data.job_file;
+    delete data.application_id; delete data.job_file; delete data.new_cv_file;
+    if (form.elements.cv_version_id.disabled) data.cv_version_id = form.elements.cv_version_id.value;
     ["applied_date", "next_action_due", "cv_version_id"].forEach((name) => { if (!data[name]) data[name] = null; });
     return data;
   }
@@ -289,10 +314,21 @@
     if (event.submitter?.value === "cancel") return;
     event.preventDefault(); const form = event.currentTarget; const id = form.elements.application_id.value; const data = applicationPayload(form);
     const jobFile = form.elements.job_file.files?.[0];
+    const newCvFile = form.elements.new_cv_file.files?.[0];
     const submitButton = form.querySelector("[data-application-submit]");
+    const submitLabel = submitButton.textContent;
     document.querySelector("[data-application-error]").textContent = "";
     submitButton.disabled = true;
     try {
+      if (newCvFile) {
+        // Upload first: if the CV is rejected, nothing else is saved and the form stays as typed.
+        submitButton.textContent = "Uploading CV…";
+        const version = await uploadNewCv(newCvFile, data.company || "");
+        form.elements.new_cv_file.value = ""; renderNewCv();
+        form.elements.cv_version_id.value = version.id;
+        data.cv_version_id = version.id;
+        submitButton.textContent = submitLabel;
+      }
       let saved;
       if (id) {
         saved = await api(`/api/applications/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
@@ -315,7 +351,11 @@
       form.reset(); appDialog.close(); render();
     }
     catch (error) { document.querySelector("[data-application-error]").textContent = error.message; }
-    finally { submitButton.disabled = false; if (submitButton.textContent.startsWith("Reading")) submitButton.textContent = "Save changes"; }
+    finally {
+      submitButton.disabled = false;
+      if (submitButton.textContent.startsWith("Reading")) submitButton.textContent = "Save changes";
+      if (submitButton.textContent.startsWith("Uploading")) submitButton.textContent = submitLabel;
+    }
   });
   document.querySelector("[data-cv-form]").addEventListener("submit", async (event) => {
     if (event.submitter?.value === "cancel") return;

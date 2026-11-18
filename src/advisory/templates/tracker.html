@@ -6,7 +6,7 @@
   <title>Application pipeline · AI CV Advisory Board</title>
   <meta name="description" content="Track every application, next action, and the exact CV version you sent.">
   <link rel="stylesheet" href="/static/app.css?v=13">
-  <link rel="stylesheet" href="/static/tracker.css?v=14">
+  <link rel="stylesheet" href="/static/tracker.css?v=15">
   {% if auth_mode == "google" %}<script src="https://accounts.google.com/gsi/client" async defer></script>{% endif %}
 </head>
 <body class="tracker-page">
@@ -155,6 +155,11 @@
         </label>
         <label>CV version <select name="cv_version_id" data-cv-select><option value="">Not attached yet</option></select></label>
       </div>
+      <div class="new-cv-field">
+        <label>Or upload a new CV <span class="optional-label">PDF or TXT · up to 5 MB · saved to your CV library</span>
+          <input name="new_cv_file" type="file" accept=".pdf,.txt,application/pdf,text/plain" data-new-cv-input data-testid="application-cv-file-input"></label>
+        <p class="new-cv-note" data-new-cv-note hidden>Saved as <strong data-new-cv-label></strong> &middot; <button class="text-action as-button" type="button" data-clear-new-cv>Use an existing CV instead</button></p>
+      </div>
       <details class="optional-fields" data-application-optional>
         <summary>Add job link or file, dates, and next step <span>+</span></summary>
         <div class="optional-content">
@@ -207,6 +212,6 @@
     </article>
   </template>
   <script src="/static/report.js?v=1" defer></script>
-  <script src="/static/tracker.js?v=14" defer></script>
+  <script src="/static/tracker.js?v=15" defer></script>
 </body>
 </html>

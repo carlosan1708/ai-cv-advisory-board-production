@@ -133,6 +133,43 @@ def test_tracker_uploads_and_attaches_exact_cv_version(page: Page, tmp_path: Pat
     expect(page.get_by_text(f"CV · {version_label}")).to_be_visible()
 
 
+def test_tracker_uploads_a_new_cv_while_adding_an_application(page: Page, tmp_path: Path) -> None:
+    page.goto(f"{BASE_URL}/dashboard")
+    company = f"Brightline {uuid4().hex[:6]}"
+    page.get_by_role("button", name="Add application", exact=True).first.click()
+    dialog = page.locator("[data-application-dialog]")
+    dialog.get_by_label("Company").fill(company)
+    dialog.get_by_label("Role").fill("Applied AI Engineer")
+    cv_path = tmp_path / "brightline-cv.txt"
+    cv_path.write_text(CV_TEXT, encoding="utf-8")
+    dialog.get_by_test_id("application-cv-file-input").set_input_files(str(cv_path))
+    expect(dialog.get_by_label("CV version")).to_be_disabled()
+    dialog.get_by_role("button", name="Add application", exact=True).click()
+    expect(dialog).to_be_hidden()
+    card = page.locator(".kanban-card, article").filter(has_text=company).first
+    expect(card.get_by_text(re.compile(rf"^CV · {re.escape(company)} CV · "))).to_be_visible()
+    page.goto(f"{BASE_URL}/cvs")
+    expect(page.get_by_role("heading", name=re.compile(rf"^{re.escape(company)} CV · "))).to_be_visible()
+
+
+def test_tracker_new_cv_upload_failure_keeps_the_form(page: Page, tmp_path: Path) -> None:
+    page.goto(f"{BASE_URL}/dashboard")
+    company = f"Faultline {uuid4().hex[:6]}"
+    page.get_by_role("button", name="Add application", exact=True).first.click()
+    dialog = page.locator("[data-application-dialog]")
+    dialog.get_by_label("Company").fill(company)
+    dialog.get_by_label("Role").fill("Data Engineer")
+    bad_file = tmp_path / "broken.pdf"
+    bad_file.write_bytes(b"not really a pdf")
+    dialog.get_by_test_id("application-cv-file-input").set_input_files(str(bad_file))
+    dialog.get_by_role("button", name="Add application", exact=True).click()
+    expect(dialog.locator("[data-application-error]")).not_to_be_empty()
+    expect(dialog).to_be_visible()
+    expect(dialog.get_by_label("Company")).to_have_value(company)
+    page.reload()
+    expect(page.get_by_text(company)).to_have_count(0)
+
+
 def test_workspace_can_be_archived_started_fresh_and_viewed(page: Page) -> None:
     page.goto(f"{BASE_URL}/dashboard")
     role = f"Archive test {uuid4().hex[:6]}"
