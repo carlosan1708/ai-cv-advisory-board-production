@@ -34,8 +34,8 @@
       row.querySelector("[data-status]").textContent = record.status;
       row.querySelector("[data-approve]").hidden = record.status === "approved";
       row.querySelector("[data-reject]").hidden = record.status === "rejected";
-      row.querySelector("[data-approve]").onclick = () => decide(record.id, "approved");
-      row.querySelector("[data-reject]").onclick = () => decide(record.id, "rejected");
+      row.querySelector("[data-approve]").onclick = () => decide(record.id, "approved").catch(showDecisionError);
+      row.querySelector("[data-reject]").onclick = () => decide(record.id, "rejected").catch(showDecisionError);
       accessList.append(row);
     });
   }
@@ -93,10 +93,20 @@
   }
 
   async function load() {
-    const [records, usage] = await Promise.all([api("/api/admin/access"), api("/api/admin/usage")]);
-    renderAccess(records);
-    renderUsage(usage);
+    const node = document.querySelector("[data-admin-status]");
+    const refresh = document.querySelector("[data-refresh]");
+    node.textContent = "Loading workspace data…";
+    refresh.disabled = true;
+    try {
+      const [records, usage] = await Promise.all([api("/api/admin/access"), api("/api/admin/usage")]);
+      renderAccess(records);
+      renderUsage(usage);
+      node.textContent = "";
+    } catch (error) { window.AdvisoryWorkspace.loadError(node, error, load); }
+    finally { refresh.disabled = false; }
   }
+
+  function showDecisionError(error) { document.querySelector("[data-admin-status]").textContent = error.message; }
 
   async function decide(id, status) {
     await api(`/api/admin/access/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
@@ -106,6 +116,7 @@
   async function bootstrap() {
     const session = await api("/api/session");
     if (session.role !== "admin") throw new Error("Administrator access is required");
+    document.querySelector("[data-admin-link]").hidden = false;
     gate.hidden = true;
     await load();
   }
@@ -127,6 +138,7 @@
     const error = gate.querySelector("[data-auth-error]");
     api("/api/session").then((session) => {
       if (session.role !== "admin") throw new Error("Administrator access is required");
+      document.querySelector("[data-admin-link]").hidden = false;
       gate.hidden = true;
       return load();
     }).catch(() => {

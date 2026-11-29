@@ -9,6 +9,15 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
   const json = (data) => ({ headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const referrer = document.referrer ? new URL(document.referrer) : null;
+  const fromBoard = history.length > 1 && referrer?.origin === location.origin && ["/dashboard", "/tracker"].includes(referrer.pathname);
+  if (fromBoard) {
+    $$('a[href="/dashboard"]').forEach(link => link.addEventListener("click", event => {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.back();
+    }));
+  }
   const base = `/api/applications/${encodeURIComponent(applicationId)}`;
   const reviewHref = () => `/review?application=${encodeURIComponent(applicationId)}`;
   const formatDate = (value) => new Date(value.length === 10 ? `${value}T00:00:00` : value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -68,8 +77,14 @@
 
   $("[data-app-status]").addEventListener("change", async (event) => {
     const select = event.currentTarget; const previous = state.app.status;
+    $("[data-status-error]").textContent = "";
+    select.disabled = true;
     try { setApp(await api(base, { method: "PATCH", ...json({ status: select.value }) })); }
-    catch (error) { select.value = previous; window.alert(error.message); }
+    catch (error) {
+      select.value = previous;
+      const node = $("[data-status-error]");
+      node.textContent = error.message;
+    } finally { select.disabled = false; }
   });
   // Links to another tab of this page switch tabs in place.
   $("[data-next-action]").addEventListener("click", (event) => {
@@ -81,11 +96,19 @@
   const tabs = ["report", "improve", "answers", "practice", "details"];
   function showTab(tab) {
     state.tab = tabs.includes(tab) ? tab : "report";
-    $$("[data-tab]").forEach((button) => { const on = button.dataset.tab === state.tab; button.classList.toggle("active", on); button.setAttribute("aria-selected", String(on)); });
+    $$("[data-tab]").forEach((button) => { const on = button.dataset.tab === state.tab; button.classList.toggle("active", on); button.setAttribute("aria-selected", String(on)); button.tabIndex = on ? 0 : -1; });
     $$("[data-panel]").forEach((panel) => { panel.hidden = panel.dataset.panel !== state.tab; });
     history.replaceState(null, "", `${location.pathname}?tab=${state.tab}`);
     const loaders = { report: loadReport, improve: prepareInterview, answers: loadAnswers, practice: loadPractice, details: fillDetails };
-    Promise.resolve(loaders[state.tab]()).catch((error) => window.alert(error.message));
+    const selected = state.tab;
+    const status = $("[data-tab-status]");
+    status.hidden = false;
+    status.textContent = "Loading section…";
+    Promise.resolve(loaders[selected]()).then(() => {
+      if (state.tab === selected) status.hidden = true;
+    }).catch(error => {
+      if (state.tab === selected) window.AdvisoryWorkspace.loadError(status, error, () => showTab(selected));
+    });
   }
   $$("[data-tab]").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
 
@@ -295,7 +318,7 @@
   });
   $("[data-delete-application]").addEventListener("click", async () => {
     if (!window.confirm(`Remove ${state.app.role} at ${state.app.company}? This cannot be undone. Your CV versions are kept.`)) return;
-    try { await api(base, { method: "DELETE" }); location.href = "/dashboard"; }
+    try { await api(base, { method: "DELETE" }); if (fromBoard) history.back(); else location.href = "/dashboard"; }
     catch (exc) { $("[data-details-error]").textContent = exc.message; }
   });
 
@@ -315,7 +338,7 @@
   const gate = $("[data-auth-gate]");
   const failLoad = (error) => {
     const message = error.message === "Application not found" ? "This application no longer exists. Go back to the dashboard." : error.message;
-    $("[data-loading-workspace]").textContent = message;
+    window.AdvisoryWorkspace.loadError($("[data-loading-workspace]"), new Error(message), () => api("/api/session").then(enter));
     if (gate && !gate.hidden) $("[data-auth-error]", gate).textContent = message;
   };
   if (!gate) api("/api/session").then(enter).catch(failLoad);

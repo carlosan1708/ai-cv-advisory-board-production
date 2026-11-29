@@ -1,0 +1,8 @@
+{% set path = request.url.path %}
+{% set dashboard = path in ['/dashboard', '/tracker'] %}
+<nav class="workspace-nav" aria-label="Workspace navigation">
+  {% for url, label in [('/dashboard', 'Dashboard'), ('/review', 'Guided review'), ('/practice', 'Practice'), ('/cvs', 'CV Library'), ('/dashboard#history', 'History'), ('/admin', 'Access')] %}
+    {% set current = path == url or (url == '/dashboard' and (dashboard or path.startswith('/applications/'))) %}
+    <a href="{{ url }}"{% if current %} class="active" aria-current="{{ 'location' if path.startswith('/applications/') else 'page' }}"{% endif %}{% if url.endswith('#history') and dashboard %} data-open-history{% endif %}{% if url == '/admin' %} data-admin-link hidden{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

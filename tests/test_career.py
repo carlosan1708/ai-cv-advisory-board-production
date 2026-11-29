@@ -152,3 +152,36 @@ def test_parallel_budget_reservations_cannot_cross_cap() -> None:
     snapshot = ledger.snapshot("same-user", "2026-08")
     assert snapshot.reserved_micro_usd == 60
     assert snapshot.used_micro_usd + snapshot.reserved_micro_usd <= snapshot.limit_micro_usd
+
+def test_application_pages_handle_ties_boundaries_archives_and_owner() -> None:
+    repo = InMemoryCareerRepository()
+    stage = ApplicationStatus.INTERESTED
+    payload = ApplicationCreate(company="Acme", role="Engineer", notes="Private detail")
+    repo.create_application("alice", payload)
+    repo.archive_workspace("alice", "Earlier search")
+    repo.create_application("bob", payload)
+    repo.create_application("alice", payload.model_copy(update={"status": ApplicationStatus.APPLIED}))
+    assert repo.application_page("alice", stage, 2, None).items == []
+    records = [repo.create_application("alice", payload) for _ in range(5)]
+    # Equal timestamps also exercise the id tie-breaker on a deleted page boundary.
+    for item in records:
+        repo._applications["alice", item.id].updated_at = records[0].updated_at
+    ordered = sorted((item.id for item in records), reverse=True)
+    page = repo.application_page("alice", stage, 2, None)
+    assert [card.id for card in page.items] == ordered[:2]
+    assert "notes" not in page.items[0].model_dump()
+    assert page.next_cursor
+    assert repo.application_totals("alice")[stage] == 5
+    assert repo.application_totals("bob")[stage] == 1
+    assert sum(repo.application_totals("alice").values()) == 6
+    for owner, other_stage in [("bob", stage), ("alice", None)]:
+        with pytest.raises(ValueError, match="cursor"):
+            repo.application_page(owner, other_stage, 2, page.next_cursor)
+    repo.delete_application("alice", ordered[1])
+    second = repo.application_page("alice", stage, 2, page.next_cursor)
+    assert [card.id for card in second.items] == ordered[2:4]
+    assert second.next_cursor
+    last = repo.application_page("alice", stage, 2, second.next_cursor)
+    assert [card.id for card in last.items] == ordered[4:]
+    assert last.next_cursor is None
+    assert repo.application_page("alice", stage, 4, None).next_cursor is None

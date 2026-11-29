@@ -66,6 +66,10 @@ The server reloads automatically when you save a Python file. For HTML, CSS, or 
 .venv\Scripts\python -m pytest
 ```
 
+In Windows Command Prompt, the worktree's `pytest.cmd` runs the same suite with the local
+virtual environment. For a runner that disables current-directory command discovery,
+use `.\pytest.cmd` or put `.venv\Scripts` on that step's `PATH` before running `pytest`.
+
 Browser (E2E) tests need the app running. In one terminal start it with `.\scripts\run-local.ps1 -Empty`, then in a second terminal:
 
 ```powershell

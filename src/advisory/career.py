@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any, Literal
@@ -161,6 +164,18 @@ class Application(ApplicationCreate):
     created_at: datetime
     updated_at: datetime
 
+    @property
+    def has_board_review(self) -> bool:
+        return self.board_review is not None
+
+    @property
+    def answer_count(self) -> int:
+        return len(self.answer_notes)
+
+    @property
+    def practice_count(self) -> int:
+        return len(self.practice_cards)
+
     @classmethod
     def new(cls, owner_id: str, payload: ApplicationCreate) -> Application:
         now = datetime.now(UTC)
@@ -171,6 +186,66 @@ class Application(ApplicationCreate):
             updated_at=now,
             **payload.model_dump(),
         )
+
+
+class ApplicationCard(BaseModel):
+    id: str
+    role: str
+    company: str
+    status: ApplicationStatus
+    updated_at: datetime
+    next_action: str
+    next_action_due: date | None
+    cv_version_id: str | None
+    job_url: str
+    job_description_filename: str
+    fit_score: int | None
+    has_board_review: bool
+    answer_count: int
+    practice_count: int
+
+    @classmethod
+    def from_application(cls, item: Application) -> ApplicationCard:
+        return cls.model_validate(item, from_attributes=True)
+
+
+class ApplicationPage(BaseModel):
+    items: list[ApplicationCard]
+    next_cursor: str | None
+
+    @classmethod
+    def build(
+        cls, items: list[Application], limit: int, owner: str, status: ApplicationStatus | None
+    ) -> ApplicationPage:
+        cards = [ApplicationCard.from_application(item) for item in items[:limit]]
+        cursor = None
+        if len(items) > limit:
+            last = cards[-1]
+            key = [cursor_scope(owner, status), last.model_dump(mode="json")["updated_at"], last.id]
+            cursor = base64.urlsafe_b64encode(json.dumps(key).encode()).decode()
+        return cls(items=cards, next_cursor=cursor)
+
+
+def cursor_scope(owner: str, status: ApplicationStatus | None) -> str:
+    return hashlib.sha256(json.dumps([owner, status]).encode()).hexdigest()
+
+
+class InvalidPageCursor(ValueError):
+    pass
+
+
+def page_boundary(cursor: str | None, owner: str, status: ApplicationStatus | None) -> tuple[str, str] | None:
+    if cursor is None:
+        return None
+    try:
+        scope, timestamp, item_id = json.loads(base64.b64decode(cursor, altchars=b"-_", validate=True))
+        if scope != cursor_scope(owner, status) or not isinstance(item_id, str) or not item_id:
+            raise ValueError
+        if datetime.fromisoformat(timestamp).tzinfo is None:
+            raise ValueError
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise InvalidPageCursor("Invalid application page cursor") from exc
+    return timestamp, item_id
 
 
 class CvVersion(BaseModel):

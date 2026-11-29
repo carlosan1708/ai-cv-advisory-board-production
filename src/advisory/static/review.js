@@ -51,7 +51,7 @@
 
   function setSource(source) {
     activeSource = source;
-    $$("[data-source-tab]").forEach((tab) => { const on = tab.dataset.sourceTab === source; tab.classList.toggle("active", on); tab.setAttribute("aria-selected", String(on)); });
+    $$("[data-source-tab]").forEach((tab) => { const on = tab.dataset.sourceTab === source; tab.classList.toggle("active", on); tab.setAttribute("aria-selected", String(on)); tab.tabIndex = on ? 0 : -1; });
     $$("[data-source-panel]").forEach((panel) => { panel.hidden = panel.dataset.sourcePanel !== source; });
     previewStatus("");
   }
@@ -74,7 +74,7 @@
     const existing = $('[data-job-mode][value="existing"]');
     existing.disabled = state.applications.length === 0;
     $("[data-existing-count]").textContent = state.applications.length
-      ? `${state.applications.length} in your pipeline`
+      ? `${state.applications.length} loaded`
       : "None yet";
   }
   function updateTarget() {
@@ -277,8 +277,13 @@
   });
 
   // ---------- Start ----------
+  const firstApplications = window.AdvisoryWorkspace.applicationPicker(api, items => {
+    const additions = items.filter(item => !state.applications.some(existing => existing.id === item.id));
+    state.applications.push(...additions);
+    renderApplications($("[data-application-select]").value);
+  });
   async function load() {
-    const [cvs, applications] = await Promise.all([api("/api/cv-versions"), api("/api/applications")]);
+    const [cvs, applications] = await Promise.all([api("/api/cv-versions"), firstApplications()]);
     state.cvs = cvs; state.applications = applications;
     state.cvId = cvs[0]?.id || "";
     renderApplications(); renderAdvisors();
@@ -297,10 +302,10 @@
     if (session.access !== "approved") throw new Error("Workspace access is not approved");
     if (session.role === "admin") $("[data-admin-link]").hidden = false;
     const gate = $("[data-auth-gate]"); if (gate) gate.hidden = true;
-    await load();
+    await load().catch(failLoad);
   }
   const gate = $("[data-auth-gate]");
-  const failLoad = (error) => { $("[data-loading-workspace]").textContent = error.message; };
+  const failLoad = error => window.AdvisoryWorkspace.loadError($("[data-loading-workspace]"), error, () => api("/api/session").then(enter));
   if (!gate) api("/api/session").then(enter).catch(failLoad);
   else window.addEventListener("load", () => {
     const errorNode = $("[data-auth-error]", gate);

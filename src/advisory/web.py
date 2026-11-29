@@ -7,9 +7,9 @@ from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Annotated, Any, Protocol, cast
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -61,8 +61,10 @@ from advisory.career import (
     AnswerNoteInput,
     Application,
     ApplicationCreate,
+    ApplicationPage,
     ApplicationStatus,
     ApplicationUpdate,
+    InvalidPageCursor,
     SavedBoardReview,
 )
 from advisory.career_repository import (
@@ -245,9 +247,9 @@ APPLICATION_LIST_EXCLUDE = {"job_description", "board_review", "answer_notes", "
 
 def application_payload(item: Application) -> dict[str, object]:
     payload = item.model_dump(mode="json", exclude=APPLICATION_LIST_EXCLUDE)
-    payload["has_board_review"] = item.board_review is not None
-    payload["answer_count"] = len(item.answer_notes)
-    payload["practice_count"] = len(item.practice_cards)
+    payload["has_board_review"] = item.has_board_review
+    payload["answer_count"] = item.answer_count
+    payload["practice_count"] = item.practice_count
     return payload
 
 
@@ -669,6 +671,24 @@ def list_applications(request: Request) -> list[dict[str, object]]:
         application_payload(item)
         for item in career_repository.list_applications(owner_id(request))
     ]
+
+
+@app.get("/api/applications/page")
+def application_page_data(
+    request: Request,
+    status: ApplicationStatus | None = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+) -> ApplicationPage:
+    try:
+        return career_repository.application_page(owner_id(request), status, limit, cursor)
+    except InvalidPageCursor as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/applications/totals")
+def application_totals(request: Request) -> dict[ApplicationStatus, int]:
+    return career_repository.application_totals(owner_id(request))
 
 
 @app.get("/api/applications/{application_id}")

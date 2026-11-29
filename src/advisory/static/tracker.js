@@ -1,7 +1,7 @@
 (() => {
   const statuses = ["interested", "applied", "interviewing", "offer", "closed"];
   const labels = { interested: "Interested", applied: "Applied", interviewing: "Interviewing", offer: "Offer", closed: "Closed" };
-  const state = { applications: [], cvs: [], archives: [], filter: "all" };
+  const state = { totals: {}, cvs: [], archives: [], filter: "all" };
   let authToken = "";
   const board = document.querySelector("[data-board]");
   const empty = document.querySelector("[data-empty]");
@@ -20,7 +20,8 @@
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       const detail = payload.detail;
-      throw new Error((typeof detail === "object" ? detail.message : detail) || "Something went wrong. Try again.");
+      const message = Array.isArray(detail) ? detail.map(item => item.msg).join(" ") : detail?.message || detail;
+      throw new Error(message || "Something went wrong. Try again.");
     }
     return response.status === 204 ? null : response.json();
   }
@@ -69,48 +70,132 @@
     const select = card.querySelector("select");
     select.setAttribute("aria-label", `Move ${application.role} at ${application.company}`);
     statuses.forEach((status) => select.add(new Option(labels[status], status, false, status === application.status)));
-    select.addEventListener("change", () => moveApplication(application.id, select.value));
+    select.addEventListener("change", () => moveApplication(card, select.value));
     card.addEventListener("dragstart", () => { card.classList.add("dragging"); card.dataset.dragging = "true"; });
     card.addEventListener("dragend", () => { card.classList.remove("dragging"); delete card.dataset.dragging; });
     return card;
   }
 
-  function render() {
-    board.replaceChildren();
-    empty.hidden = state.applications.length > 0;
-    board.hidden = state.applications.length === 0;
-    statuses.forEach((status) => {
-      const column = document.createElement("section");
-      column.className = "kanban-column";
-      column.dataset.status = status;
-      const shown = state.filter === "all" ? status !== "closed" : state.filter === status;
-      column.classList.toggle("mobile-visible", shown);
-      const applications = state.applications.filter((item) => item.status === status && (state.filter === "all" || item.status === state.filter));
-      column.innerHTML = `<header class="column-heading"><h3>${labels[status]}</h3><span>${applications.length}</span></header><div class="column-cards"></div>`;
-      applications.forEach((item) => column.querySelector(".column-cards").append(renderCard(item)));
-      column.addEventListener("dragover", (event) => { event.preventDefault(); column.classList.add("drag-over"); });
-      column.addEventListener("dragleave", () => column.classList.remove("drag-over"));
-      column.addEventListener("drop", (event) => {
-        event.preventDefault(); column.classList.remove("drag-over");
-        const dragging = document.querySelector("[data-dragging]");
-        if (dragging) moveApplication(dragging.dataset.id, status);
-      });
-      board.append(column);
-    });
-    ["applied", "interviewing", "offer"].forEach((status) => {
-      document.querySelector(`[data-count="${status}"]`).textContent = state.applications.filter((item) => item.status === status).length;
-    });
-    document.querySelector("[data-clear-filter]").hidden = state.filter === "all";
-    document.querySelectorAll("[data-filter]").forEach((button) => button.classList.toggle("active", button.dataset.filter === state.filter));
+  const stages = new Map();
+  const savedBoard = history.state?.board;
+  state.filter = statuses.includes(savedBoard?.filter) ? savedBoard.filter : "all";
+
+  function rememberBoard() {
+    const cursors = Object.fromEntries(statuses.map(status => [status, stages.get(status).cursors]));
+    history.replaceState({ ...history.state, board: { filter: state.filter, cursors } }, "");
   }
 
-  async function moveApplication(id, status) {
-    const original = state.applications.find((item) => item.id === id);
-    if (!original || original.status === status) return;
-    const previous = original.status; original.status = status; render();
-    try { Object.assign(original, await api(`/api/applications/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) })); }
-    catch (error) { original.status = previous; render(); window.alert(error.message); }
-    render();
+  function boardMessage(text, retry = false) {
+    document.querySelector("[data-board-message]").textContent = text;
+    document.querySelector("[data-board-retry]").hidden = !retry;
+    document.querySelector("[data-board-feedback]").hidden = !text;
+  }
+
+  function renderBoard() {
+    document.querySelector(".pipeline-summary").hidden = false;
+    document.querySelector("[data-mobile-filter]").disabled = false;
+    const total = Object.values(state.totals).reduce((sum, n) => sum + n, 0);
+    empty.hidden = total !== 0;
+    board.hidden = total === 0;
+    board.classList.toggle("focused-stage", state.filter !== "all");
+    statuses.forEach(status => {
+      const stage = stages.get(status);
+      const visible = state.filter === "all" || status === state.filter;
+      stage.column.hidden = !visible;
+      stage.column.querySelector("[data-stage-total]").textContent = state.totals[status];
+      document.querySelector(`[data-count="${status}"]`).textContent = state.totals[status];
+      const filter = document.querySelector(`[data-filter="${status}"]`);
+      filter.classList.toggle("active", state.filter === status);
+      filter.setAttribute("aria-pressed", String(state.filter === status));
+    });
+    document.querySelector("[data-mobile-filter]").value = state.filter;
+    document.querySelector("[data-clear-filter]").hidden = state.filter === "all";
+  }
+
+  async function loadStage(status, cursors, focus = false) {
+    const stage = stages.get(status);
+    const request = ++stage.request;
+    const column = stage.column;
+    const message = column.querySelector(".stage-message");
+    const retry = column.querySelector("[data-stage-retry]");
+    const cards = column.querySelector(".column-cards");
+    const pager = column.querySelector(".stage-pager");
+    cards.setAttribute("aria-busy", "true");
+    message.textContent = "Loading applications…";
+    pager.hidden = true;
+    retry.hidden = true;
+    try {
+      const params = new URLSearchParams({ status });
+      if (cursors.at(-1)) params.set("cursor", cursors.at(-1));
+      const page = await api(`/api/applications/page?${params}`);
+      if (stage.request !== request) return;
+      if (!page.items.length && cursors.length > 1) {
+        await loadStage(status, cursors.slice(0, -1), focus);
+        return;
+      }
+      stage.cursors = cursors;
+      stage.next = page.next_cursor;
+      cards.replaceChildren(...page.items.map(renderCard));
+      message.textContent = page.items.length ? "" : `No applications in ${labels[status]}.`;
+      pager.hidden = cursors.length === 1 && !stage.next;
+      column.querySelector("[data-previous]").disabled = cursors.length === 1;
+      column.querySelector("[data-next]").disabled = !stage.next;
+      column.querySelector("[data-page-number]").textContent = `Page ${cursors.length}`;
+      rememberBoard();
+      if (focus && !column.hidden) column.querySelector("h3").focus();
+    } catch (error) {
+      if (stage.request !== request) return;
+      message.textContent = `Could not load ${labels[status]}. ${error.message}`;
+      retry.hidden = false;
+      retry.onclick = () => loadStage(status, cursors, true);
+      if (focus) retry.focus();
+    } finally {
+      if (stage.request === request) cards.setAttribute("aria-busy", "false");
+    }
+  }
+
+  function setupStage(status) {
+    const column = document.querySelector("#stage-template").content.firstElementChild.cloneNode(true);
+    column.dataset.status = status;
+    column.querySelector("h3").textContent = labels[status];
+    column.setAttribute("aria-label", labels[status]);
+    const stage = { column, next: null, request: 0, cursors: savedBoard?.cursors?.[status] || [null] };
+    stages.set(status, stage);
+    column.querySelector("[data-previous]").onclick = () => loadStage(status, stage.cursors.slice(0, -1), true);
+    column.querySelector("[data-next]").onclick = () => loadStage(status, [...stage.cursors, stage.next], true);
+    column.addEventListener("dragover", event => { event.preventDefault(); column.classList.add("drag-over"); });
+    column.addEventListener("dragleave", () => column.classList.remove("drag-over"));
+    column.addEventListener("drop", event => {
+      event.preventDefault();
+      column.classList.remove("drag-over");
+      const card = document.querySelector("[data-dragging]");
+      if (card) moveApplication(card, status);
+    });
+    board.append(column);
+  }
+  statuses.forEach(setupStage);
+
+  async function moveApplication(card, status) {
+    const previous = card.closest("[data-status]").dataset.status;
+    const select = card.querySelector("select");
+    if (status === previous || select.disabled) return;
+    select.disabled = true;
+    try {
+      await api(`/api/applications/${card.dataset.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
+      });
+      stages.get(status).cursors = [null];
+      await refreshWorkspace();
+      const destination = stages.get(state.filter === "all" || state.filter === status ? status : previous);
+      destination.column.querySelector("h3").focus();
+    } catch (error) {
+      select.value = previous;
+      boardMessage(`Could not move application. ${error.message}`);
+      select.disabled = false;
+      select.focus();
+    } finally {
+      select.disabled = false;
+    }
   }
 
   function renderCvLibrary() {
@@ -218,10 +303,25 @@
   async function openHistory(event) {
     event?.preventDefault();
     historyDialog.querySelector("[data-history-error]").textContent = "";
-    state.archives = await api("/api/workspace-archives");
+    const status = historyDialog.querySelector("[data-history-status]");
+    const retry = historyDialog.querySelector("[data-history-retry]");
+    if (!historyDialog.open) historyDialog.showModal();
+    state.archives = [];
     renderHistory();
-    historyDialog.showModal();
-    history.replaceState(null, "", "#history");
+    historyDialog.querySelector("[data-history-empty]").hidden = true;
+    status.textContent = "Loading history…";
+    retry.hidden = true;
+    try {
+      state.archives = await api("/api/workspace-archives");
+      renderHistory();
+      status.textContent = "";
+    } catch (error) {
+      status.textContent = error.message;
+      retry.hidden = false;
+      retry.onclick = () => openHistory();
+    }
+    if (!historyDialog.open) return;
+    history.replaceState(history.state, "", "#history");
   }
 
   const applicationFields = ["company", "role", "status", "cv_version_id", "job_url", "applied_date", "next_action_due", "next_action", "notes"];
@@ -267,13 +367,9 @@
     current.hidden = !application?.job_description_filename;
     appDialog.querySelector("[data-job-file-name]").textContent = application?.job_description_filename || "";
   }
-  function replaceApplication(updated) {
-    state.applications = state.applications.map((item) => (item.id === updated.id ? updated : item));
-  }
   async function uploadJobFile(id, file) {
     const body = new FormData(); body.append("job_file", file);
     const updated = await api(`/api/applications/${id}/job-description`, { method: "POST", body });
-    replaceApplication(updated);
     return updated;
   }
   appDialog.querySelector("[data-remove-job-file]").addEventListener("click", async () => {
@@ -281,7 +377,7 @@
     const error = document.querySelector("[data-application-error]"); error.textContent = "";
     try {
       const updated = await api(`/api/applications/${id}/job-description`, { method: "DELETE" });
-      replaceApplication(updated); renderJobFile(updated); render();
+      renderJobFile(updated);
     } catch (exc) { error.textContent = exc.message; }
   });
   function applicationPayload(form) {
@@ -296,17 +392,34 @@
   document.querySelectorAll("[data-open-history]").forEach((button) => button.addEventListener("click", (event) => openHistory(event).catch((error) => window.alert(error.message))));
   historyDialog.querySelector("[data-history-back]").addEventListener("click", renderHistory);
   historyDialog.addEventListener("close", () => {
-    if (location.hash === "#history") history.replaceState(null, "", "/dashboard");
+    if (location.hash === "#history") history.replaceState(history.state, "", location.pathname + location.search);
   });
-  document.querySelectorAll("[data-open-archive]").forEach((button) => button.addEventListener("click", () => {
-    const total = state.applications.length + state.cvs.length;
-    archiveDialog.querySelector("[data-archive-summary]").textContent = total
-      ? `${state.applications.length} applications and ${state.cvs.length} CV versions will be archived.`
-      : "This workspace is already empty.";
-    archiveDialog.querySelector("button[type=submit]").disabled = total === 0;
+  async function readArchiveSummary() {
+    const summary = archiveDialog.querySelector("[data-archive-summary]");
+    const submit = archiveDialog.querySelector("button[type=submit]");
+    const retry = archiveDialog.querySelector("[data-archive-retry]");
+    submit.disabled = true;
+    retry.hidden = true;
+    summary.textContent = "Counting active applications and CV versions…";
+    try {
+      const [totals, cvs] = await Promise.all([api("/api/applications/totals"), api("/api/cv-versions")]);
+      const applications = Object.values(totals).reduce((sum, count) => sum + count, 0);
+      const total = applications + cvs.length;
+      summary.textContent = total
+        ? `${applications} applications and ${cvs.length} CV versions will be archived.`
+        : "This workspace is already empty.";
+      submit.disabled = total === 0;
+    } catch (error) {
+      summary.textContent = `Could not count the active workspace. ${error.message}`;
+      retry.hidden = false;
+    }
+  }
+  archiveDialog.querySelector("[data-archive-retry]").onclick = readArchiveSummary;
+  document.querySelector("[data-open-archive]").onclick = () => {
     archiveDialog.querySelector("[data-archive-error]").textContent = "";
     archiveDialog.showModal();
-  }));
+    readArchiveSummary();
+  };
   document.querySelectorAll('.tracker-dialog button[value="cancel"]').forEach((button) => button.addEventListener("click", (event) => {
     event.preventDefault(); button.closest("dialog").close();
   }));
@@ -332,23 +445,23 @@
       let saved;
       if (id) {
         saved = await api(`/api/applications/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-        replaceApplication(saved);
       } else {
         saved = await api("/api/applications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-        state.applications.unshift(saved);
         form.elements.application_id.value = saved.id;
       }
       if (jobFile) {
         submitButton.textContent = "Reading job description…";
         try { await uploadJobFile(saved.id, jobFile); }
         catch (uploadError) {
-          render(); renderJobFile(saved);
+          await refreshWorkspace(); renderJobFile(saved);
           submitButton.textContent = "Save changes";
-          form.elements.job_file.value = "";
           throw new Error(`Application saved, but the job file was not: ${uploadError.message}`);
         }
       }
-      form.reset(); appDialog.close(); render();
+      form.reset(); appDialog.close();
+      if (state.filter !== "all") state.filter = saved.status;
+      stages.get(saved.status).cursors = [null];
+      await refreshWorkspace();
     }
     catch (error) { document.querySelector("[data-application-error]").textContent = error.message; }
     finally {
@@ -360,7 +473,7 @@
   document.querySelector("[data-cv-form]").addEventListener("submit", async (event) => {
     if (event.submitter?.value === "cancel") return;
     event.preventDefault(); const form = event.currentTarget; document.querySelector("[data-cv-error]").textContent = "";
-    try { state.cvs.unshift(await api("/api/cv-versions", { method: "POST", body: new FormData(form) })); form.reset(); renderCvLibrary(); render(); }
+    try { state.cvs.unshift(await api("/api/cv-versions", { method: "POST", body: new FormData(form) })); form.reset(); renderCvLibrary(); }
     catch (error) { document.querySelector("[data-cv-error]").textContent = error.message; }
   });
   archiveDialog.querySelector("[data-archive-form]").addEventListener("submit", async (event) => {
@@ -377,6 +490,8 @@
         body: JSON.stringify({ label: new FormData(form).get("label") }),
       });
       form.reset();
+      state.filter = "all";
+      stages.forEach(stage => { stage.cursors = [null]; });
       archiveDialog.close();
       await refreshWorkspace();
       await openHistory();
@@ -386,22 +501,60 @@
       button.disabled = false; button.textContent = "Archive and start fresh";
     }
   });
-  document.querySelectorAll("[data-filter]").forEach((button) => button.addEventListener("click", () => { state.filter = button.dataset.filter; document.querySelector("[data-mobile-filter]").value = state.filter; render(); }));
-  document.querySelector("[data-clear-filter]").addEventListener("click", () => { state.filter = "all"; render(); });
-  document.querySelector("[data-mobile-filter]").addEventListener("change", (event) => { state.filter = event.target.value; render(); });
+  function setFilter(filter) {
+    state.filter = filter;
+    renderBoard();
+    rememberBoard();
+  }
+  document.querySelectorAll("[data-filter]").forEach(button => {
+    button.onclick = () => setFilter(state.filter === button.dataset.filter ? "all" : button.dataset.filter);
+  });
+  document.querySelector("[data-clear-filter]").onclick = () => {
+    const previous = state.filter;
+    setFilter("all");
+    document.querySelector(`[data-filter="${previous}"]`).focus();
+  };
+  document.querySelector("[data-mobile-filter]").onchange = event => setFilter(event.target.value);
 
+  const guide = document.querySelector("[data-guide]");
+  try { guide.open = localStorage.getItem("advisory.guide.dismissed") !== "yes"; } catch { /* Storage is optional. */ }
+  guide.ontoggle = () => {
+    try { localStorage.setItem("advisory.guide.dismissed", guide.open ? "no" : "yes"); } catch { /* Session only. */ }
+  };
+  document.querySelector("[data-dismiss-guide]").onclick = () => { guide.open = false; guide.querySelector("summary").focus(); };
+
+  let refreshId = 0;
   async function refreshWorkspace() {
-    const [applications, cvs] = await Promise.all([api("/api/applications"), api("/api/cv-versions")]);
-    state.applications = applications; state.cvs = cvs;
-    renderCvLibrary(); render();
+    const request = ++refreshId;
+    document.querySelector("[data-open-archive]").disabled = true;
+    boardMessage("Loading applications…");
+    try {
+      const [totals, cvs] = await Promise.all([api("/api/applications/totals"), api("/api/cv-versions")]);
+      if (refreshId !== request) return;
+      state.totals = totals;
+      state.cvs = cvs;
+      renderCvLibrary();
+      renderBoard();
+      document.querySelector("[data-open-archive]").disabled = false;
+      boardMessage("");
+      await Promise.all(statuses.map(status => loadStage(status, stages.get(status).cursors)));
+    } catch (error) {
+      if (refreshId === request) boardMessage(`Could not load your workspace. ${error.message}`, true);
+    }
   }
 
-  function start() { refreshWorkspace().then(() => {
-    if (location.hash === "#history") openHistory().catch((error) => { empty.querySelector("p").textContent = error.message; });
-  }).catch((error) => { empty.querySelector("p").textContent = error.message; }); }
+  document.querySelector("[data-board-retry]").onclick = () => refreshWorkspace();
+  function start() {
+    refreshWorkspace();
+    if (location.hash === "#history") openHistory();
+  }
+  window.addEventListener("pageshow", event => { if (event.persisted) refreshWorkspace(); });
 
   const authGate = document.querySelector("[data-auth-gate]");
-  if (!authGate) start();
+  if (!authGate) {
+    api("/api/session").then(session => { document.querySelector("[data-admin-link]").hidden = session.role !== "admin"; }).catch(() => {});
+    start();
+  }
   else window.addEventListener("load", () => {
     const clientId = authGate.dataset.clientId;
     const errorNode = authGate.querySelector("[data-auth-error]");

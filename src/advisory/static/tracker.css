@@ -114,3 +114,34 @@
 .card-next-button { display: block; margin-top: 10px; padding: 8px; border: 1px solid #b8d8d1; border-radius: 7px; background: var(--brand-soft); color: var(--brand-dark); font-size: .68rem; font-weight: 750; text-align: center; text-decoration: none; }
 .card-next-button:hover { background: #dbece8; }
 .application-card .card-footer { margin-top: 10px; }
+
+.workspace-guide { margin-top: 20px; padding: 12px 16px; border-left: 3px solid var(--brand); background: var(--surface); border-radius: 4px 10px 10px 4px; }
+.workspace-guide summary { cursor: pointer; font-weight: 700; }
+.workspace-guide ol { padding-left: 20px; line-height: 1.7; font-size: .86rem; }
+.workspace-guide a, .workspace-guide button { color: var(--brand-dark); }
+.workspace-guide .text-action { padding: 0; font: inherit; text-decoration: underline; }
+.pipeline-summary { margin-top: 20px; }
+.funnel { grid-template-columns: repeat(5, minmax(0, 1fr)); height: auto; gap: 8px; }
+.funnel button, .funnel button:first-child, .funnel button:last-child { clip-path: none; padding: 12px; border-radius: 8px; }
+.board-section { margin-top: 24px; }
+.board-actions { flex-wrap: wrap; }
+.kanban { grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; }
+.kanban.focused-stage { grid-template-columns: 1fr; }
+.focused-stage .column-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.kanban-column, .application-card { min-width: 0; overflow-wrap: anywhere; }
+.column-cards { min-height: 0; }
+.stage-message { color: var(--muted); font-size: .82rem; }
+.stage-message:empty { display: none; }
+.stage-pager { margin: 12px 0 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px; font-size: .76rem; }
+.stage-pager button { min-height: 34px; }
+.stage-pager button:disabled { opacity: .5; cursor: default; }
+.tracker-shell > .budget-chip { margin-top: 30px; }
+@media (min-width: 801px) and (max-width: 1099px) { .kanban { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 800px) {
+  .kanban { display: grid; grid-template-columns: minmax(0,1fr); }
+  .kanban-column { display: block; }
+  .board-heading { align-items: stretch; flex-direction: column; gap: 12px; }
+  .funnel { grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); }
+  .funnel button { flex-direction: column; }
+  .board-actions .button { flex-grow: 1; }
+}

@@ -658,3 +658,91 @@ def test_application_page_practice_tab_uses_the_shared_deck(page: Page) -> None:
     # Cards are added whether the AI or the rule-based fallback writes them.
     expect(page.get_by_test_id("card-question")).to_be_visible()
     expect(page.get_by_role("tab", name=re.compile(r"Practice · \d+"))).to_be_visible()
+
+
+def test_stage_paging_retries_restores_context_and_keeps_global_counts(page: Page) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    company = f"Paging {uuid4().hex[:6]}"
+    for n in range(21):
+        result = page.request.post(
+            f"{BASE_URL}/api/applications", data={"company": company, "role": f"Role {n}", "status": "closed"}
+        )
+        assert result.ok
+
+    # Hold the first stage response so the loading and empty states can be distinguished.
+    held = []
+    url = "**/api/applications/page?status=closed"
+    page.route(url, lambda route: held.append(route))
+    page.goto(f"{BASE_URL}/dashboard")
+    stage = page.locator('section[data-status="closed"]')
+    expect(stage.locator(".stage-message")).to_have_text("Loading applications…")
+    expect(page.locator("[data-empty]")).to_be_hidden()
+    page.wait_for_function("document.querySelector('[data-status=closed] .column-cards')"
+                           ".getAttribute('aria-busy') === 'true'")
+    # Playwright dispatches the intercepted request while resolving browser actions.
+    page.locator("[data-mobile-filter]").select_option("closed")
+    assert held
+    held[0].fallback()
+    page.unroute(url)
+
+    page.get_by_role("button", name="Dismiss guide").click()
+    expect(page.locator("[data-guide] summary")).to_be_focused()
+    expect(stage.locator(".application-card")).to_have_count(20)
+    page.route("**/api/applications/page?status=closed&cursor=*",
+               lambda route: route.fulfill(status=503, json={"detail": "Temporary failure"}), times=1)
+    stage.get_by_role("button", name="Next").press("Enter")
+    retry = stage.get_by_role("button", name="Retry")
+    expect(retry).to_be_focused()
+    retry.press("Enter")
+    expect(stage.locator("[data-page-number]")).to_have_text("Page 2")
+    expect(stage.get_by_role("heading", name="Closed")).to_be_focused()
+    stage.get_by_role("link", name="Role 0", exact=True).click()
+    expect(page.get_by_test_id("app-role")).to_have_text("Role 0")
+    page.get_by_role("link", name="All applications").click()
+    expect(page.locator("[data-mobile-filter]")).to_have_value("closed")
+    expect(stage.locator("[data-page-number]")).to_have_text("Page 2")
+    total = sum(int(value) for value in page.locator("[data-count]").all_text_contents())
+    page.get_by_role("button", name="Archive & start fresh").click()
+    expect(page.locator("[data-archive-summary]")).to_contain_text(f"{total} applications and")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="Archive & start fresh")).to_be_focused()
+    stage.get_by_role("button", name="Previous").click()
+    expect(stage.locator("[data-page-number]")).to_have_text("Page 1")
+    expect(page.locator("[data-dismiss-guide]")).to_be_hidden()
+    page.locator("[data-guide] summary").press("Enter")
+    expect(page.locator("[data-dismiss-guide]")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_pickers_include_older_bookmarks_and_load_more(page: Page) -> None:
+    company = f"Older {uuid4().hex[:6]}"
+    old = _api_application(page, company, "Archived systems engineer")
+    for n in range(20):
+        _api_application(page, company, f"Recent {n}")
+    for path, selector in [("practice", "practice-application"), ("review", "guided-application")]:
+        page.goto(f"{BASE_URL}/{path}?application={old['id']}")
+        expect(page.get_by_test_id(selector)).to_have_value(old["id"])
+        page.get_by_role("button", name="Load more applications").click()
+        expect(page.locator("[data-picker-status]")).to_contain_text("more applications loaded")
+        expect(page.get_by_test_id(selector).locator(f'option[value="{old["id"]}"]')).to_have_count(1)
+
+
+def test_member_navigation_and_retry_from_cv_library_on_mobile(page: Page) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.route("**/api/session", lambda route: route.fulfill(json={"role": "user", "access": "approved"}))
+    page.route("**/api/cv-versions", lambda route: route.fulfill(status=503, json={"detail": "Try again"}),
+               times=1)
+    page.goto(f"{BASE_URL}/cvs")
+    nav = page.get_by_role("navigation", name="Workspace navigation")
+    expect(nav.get_by_role("link", name="CV Library")).to_have_attribute("aria-current", "page")
+    expect(nav.get_by_role("link", name="Access")).to_have_count(0)
+    expect(page.locator("[data-cv-empty]")).to_be_hidden()
+    page.get_by_role("button", name="Retry").press("Enter")
+    expect(page.locator("[data-loading-workspace]")).to_be_hidden()
+    nav.get_by_role("link", name="History").press("Enter")
+    expect(page.get_by_role("dialog", name="Past workspaces")).to_be_visible()
+    page.keyboard.press("Escape")
+    nav.get_by_role("link", name="Practice").press("Enter")
+    expect(page.locator("[data-loading-workspace]")).to_be_hidden()
+    expect(nav.get_by_role("link", name="Practice")).to_have_attribute("aria-current", "page")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
