@@ -41,6 +41,16 @@ The review found that overlapping moves could refresh totals while leaving the e
 
 The implementation run passed 155 unit/API tests at 90.41% coverage, including the Firestore SDK query-shape test. The final Chromium run passed all 32 Advisory Board scenarios. Ruff, mypy and JavaScript syntax checks passed. Shipyard runs its own gates after handoff.
 
+### UX follow-up
+
+The phone walkthrough showed two controls for the same stage filter before the first role. Up to 800 px, the board now uses one native selector with a count on each option. Wider layouts retain the five stage buttons. Pagination sits above each stage's cards so reaching page two does not require scrolling past 20 roles. A successful zero count also avoids a page request for that stage.
+
+The guide follows the first application from company and role through CV attachment and guided review. Its three steps stack on phones. The AI allowance appears alongside the review actions. Secondary text has stronger contrast across the product, and step transitions follow the system scroll preference.
+
+An independent code review caught two keyboard issues. Pressing Enter could activate the close button in a form, and changing the selected CV replaced the focused radio. Dialogs now use explicit close buttons, the application form opens at Company, and CV selection retains the radio element. The regression scenarios in `tests_e2e/test_keyboard_workflows.py` cover saving with Enter, mobile stage totals and selecting a CV with the arrow keys.
+
+The follow-up verified the dashboard at 1380, 390 and 320 px with seeded roles. At each width, opening a card and returning restored its stage filter. Three populated stages produced three page reads. The seven main routes fit each width without horizontal page overflow. Chromium used the in-process FastAPI transport because the sandbox denied TCP loopback. Live HTTP and Google sign-in remain host checks.
+
 ## External browser validation
 
 `tests_e2e/test_external_destinations.py` accepts a test URL, the accessible name of a primary navigation link and the heading expected at its destination. It performs a read-only click and checks the visible result. Set all three variables for each destination before running the module with Playwright.

@@ -35,7 +35,7 @@
     });
     if (step === 3) renderSummary();
     $(`[data-step="${step}"] h2`)?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
   }
   async function withBusy(button, label, work) {
     const original = button.innerHTML; button.disabled = true; button.textContent = label;
@@ -159,7 +159,11 @@
     state.cvs.forEach((version) => {
       const label = el("label", "choice-card");
       const input = el("input"); input.type = "radio"; input.name = "cv_choice"; input.value = version.id; input.checked = version.id === state.cvId;
-      input.addEventListener("change", () => { state.cvId = version.id; renderCvOptions(); });
+      input.addEventListener("change", () => {
+        list.querySelector(".choice-card.selected")?.classList.remove("selected");
+        state.cvId = version.id;
+        label.classList.add("selected");
+      });
       const copy = el("span", "choice-copy");
       copy.append(el("strong", "", version.label), el("small", "", `${version.filename} · ${new Date(version.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}${version.parent_version_id ? " · revised" : ""}`));
       label.classList.toggle("selected", input.checked);
@@ -264,7 +268,7 @@
     $('[data-step="3"]').classList.remove("visible");
     $("[data-review-progress]").hidden = false;
     $("[data-progress-title]").textContent = "Saving the application…";
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
     try {
       const { application, jobText } = await saveApplication();
       $("[data-progress-title]").textContent = "Your board is reviewing the evidence…";

@@ -74,7 +74,7 @@
     setIndicatorState(stepNumber);
     document.body.dataset.activeStep = String(stepNumber);
     document.querySelector(`[data-step-panel="${step}"] h2`)?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
   };
 
   document.querySelectorAll("[data-next-step]").forEach((button) => {

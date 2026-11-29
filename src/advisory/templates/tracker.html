@@ -42,20 +42,19 @@
       </div>
     </section>
 
-
     <details class="workspace-guide" data-guide open>
       <summary>Getting started</summary>
-      <ol>
-        <li><button class="text-action" type="button" data-open-application>Create an application</button> with a company and role.</li>
-        <li>Open a role in <a href="#board-title">Applications</a> and choose its CV under Details. Upload new versions in your <a href="/cvs">CV library</a>.</li>
-        <li><a href="/review">Start a guided review</a> with the job posting and that CV.</li>
+      <ol class="guide-steps">
+        <li><button class="text-action" type="button" data-open-application>Create an application</button><p>Start with the company and role.</p></li>
+        <li><a href="/cvs">Open the CV library</a><p>Upload a version, then attach it to the role under Details.</p></li>
+        <li><a href="/review">Start a guided review</a><p>Compare that CV with the job posting.</p></li>
       </ol>
       <button class="text-action" type="button" data-dismiss-guide>Dismiss guide</button>
     </details>
 
     <section class="pipeline-summary" aria-labelledby="funnel-title" hidden>
       <div class="summary-heading">
-        <div><span class="overline">Progress</span><h2 id="funnel-title">Application funnel</h2></div>
+        <div><h2 id="funnel-title">Application funnel</h2></div>
         <button class="text-action" type="button" data-clear-filter hidden>Show all</button>
       </div>
       <div class="funnel" data-funnel>
@@ -67,7 +66,7 @@
 
     <section class="board-section" aria-labelledby="board-title">
       <div class="board-heading">
-        <div><span class="overline">Workspace</span><h2 id="board-title" tabindex="-1">Applications</h2></div>
+        <div><h2 id="board-title" tabindex="-1">Applications</h2></div>
         <div class="board-actions">
           <a class="button button-secondary button-small" href="/cvs">Open CV library</a>
           <button class="button button-secondary button-small" type="button" data-open-archive disabled>Archive &amp; start fresh</button>
@@ -76,7 +75,7 @@
       </div>
 
       <div class="mobile-filter">
-        <label for="mobile-status">Show</label>
+        <label for="mobile-status">Filter by stage</label>
         <select id="mobile-status" data-mobile-filter disabled>
           <option value="all">All stages</option>
           <option value="interested">Interested</option>
@@ -99,32 +98,28 @@
         <button class="button button-primary" type="button" data-open-application>Add your first application</button>
       </div>
     </section>
-      <div class="budget-chip" data-budget aria-label="Approved member AI allowance">
-        <span>Monthly AI allowance</span>
-        <strong>$10 per user</strong>
-        <small>{{ ai_model }} · hard capped</small>
-      </div>
     <section class="expert-panel" id="ai-panel" aria-labelledby="expert-panel-title">
       <div class="expert-panel-copy"><span class="overline">AI expert panel</span><h2 id="expert-panel-title">Get a second opinion on any CV.</h2><p>Pick a job and a CV and the board reviews them together. The report is saved on the application, next to your answers and interview practice.</p><div class="expert-panel-actions"><a class="button button-primary" href="/review" data-testid="start-guided-review">Start a guided review</a><a class="button button-secondary" href="/cvs">Check a CV on its own</a></div></div>
       <div class="expert-lenses" aria-label="AI review perspectives"><article><span>TR</span><div><strong>Recruiter</strong><small>Clarity and positioning</small></div></article><article><span>HM</span><div><strong>Hiring Manager</strong><small>Impact and seniority</small></div></article><article><span>TE</span><div><strong>Technical Reviewer</strong><small>Evidence and next steps</small></div></article></div>
+      <div class="expert-allowance" data-budget><strong>Monthly AI allowance</strong><span>$10 per user · {{ ai_model }} · hard capped</span></div>
     </section>
   </main>
 
   <dialog class="tracker-dialog compact-dialog" data-archive-dialog aria-labelledby="archive-dialog-title">
     <form method="dialog" data-archive-form>
-      <div class="dialog-heading"><div><span class="overline">New search</span><h2 id="archive-dialog-title">Archive this workspace?</h2></div><button class="icon-button" value="cancel" aria-label="Close">&times;</button></div>
+      <div class="dialog-heading"><div><span class="overline">New search</span><h2 id="archive-dialog-title">Archive this workspace?</h2></div><button class="icon-button" type="button" value="cancel" aria-label="Close">&times;</button></div>
       <p class="dialog-lede">Applications and every CV version will move out of the active workspace together. Files and relationships remain preserved in History.</p>
       <div class="archive-summary"><strong data-archive-summary role="status"></strong><button type="button" class="text-action" data-archive-retry hidden>Retry</button><span>Your monthly AI allowance does not reset.</span></div>
       <label>Archive name <input name="label" maxlength="120" required placeholder="Job search · August 2026"></label>
       <label class="confirm-check"><input name="confirmed" type="checkbox" required><span>I understand my active dashboard and CV library will become empty.</span></label>
       <p class="form-error" data-archive-error role="alert"></p>
-      <div class="dialog-actions"><button class="button button-secondary" value="cancel">Cancel</button><button class="button button-primary" type="submit" value="default">Archive and start fresh</button></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" value="cancel">Cancel</button><button class="button button-primary" type="submit" value="default">Archive and start fresh</button></div>
     </form>
   </dialog>
 
   <dialog class="tracker-dialog history-dialog" data-history-dialog aria-labelledby="history-dialog-title">
     <form method="dialog">
-      <div class="dialog-heading"><div><span class="overline">Workspace history</span><h2 id="history-dialog-title">Past workspaces</h2></div><button class="icon-button" value="cancel" aria-label="Close">&times;</button></div>
+      <div class="dialog-heading"><div><span class="overline">Workspace history</span><h2 id="history-dialog-title">Past workspaces</h2></div><button class="icon-button" type="button" value="cancel" aria-label="Close">&times;</button></div>
       <p class="dialog-lede">Open any past workspace to review its applications and CV versions. History is read-only and never changes your active search.</p>
       <section data-history-index>
         <p role="status" data-history-status></p><button type="button" class="text-action" data-history-retry hidden>Retry</button>
@@ -138,7 +133,7 @@
         <section class="history-section"><h4>CV versions</h4><div class="history-records" data-history-cvs></div></section>
       </section>
       <p class="form-error" data-history-error role="alert"></p>
-      <div class="dialog-actions"><button class="button button-secondary" value="cancel">Close</button></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" value="cancel">Close</button></div>
     </form>
   </dialog>
 
@@ -146,12 +141,12 @@
     <form method="dialog" data-application-form>
       <div class="dialog-heading">
         <div><span class="overline" data-application-overline>New opportunity</span><h2 data-application-heading id="application-dialog-title">Add an application</h2></div>
-        <button class="icon-button" value="cancel" aria-label="Close">×</button>
+        <button class="icon-button" type="button" value="cancel" aria-label="Close">×</button>
       </div>
       <p class="dialog-lede">Start with the essentials. You can add the rest later.</p>
       <input name="application_id" type="hidden">
       <div class="field-grid two-columns">
-        <label>Company <input name="company" maxlength="120" required autocomplete="organization" placeholder="e.g. Acme"></label>
+        <label>Company <input name="company" autofocus maxlength="120" required autocomplete="organization" placeholder="e.g. Acme"></label>
         <label>Role <input name="role" maxlength="160" required placeholder="e.g. Staff AI Engineer"></label>
       </div>
       <div class="field-grid two-columns">
@@ -189,7 +184,7 @@
         </div>
       </details>
       <p class="form-error" data-application-error role="alert"></p>
-      <div class="dialog-actions"><button class="button button-secondary" value="cancel">Cancel</button><button class="button button-primary" type="submit" value="default" data-application-submit>Add application</button></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" value="cancel">Cancel</button><button class="button button-primary" type="submit" value="default" data-application-submit>Add application</button></div>
     </form>
   </dialog>
 
@@ -197,14 +192,14 @@
     <form method="dialog" data-cv-form enctype="multipart/form-data">
       <div class="dialog-heading">
         <div><span class="overline">Version history</span><h2 id="cv-dialog-title">CV library</h2></div>
-        <button class="icon-button" value="cancel" aria-label="Close">×</button>
+        <button class="icon-button" type="button" value="cancel" aria-label="Close">×</button>
       </div>
       <p class="dialog-lede">Each upload is immutable, so an application always points to the document you actually sent.</p>
       <label>Version label <input name="label" maxlength="100" required placeholder="AI platform · August 2026"></label>
       <label class="file-drop">CV file <input name="cv_file" type="file" accept=".pdf,.txt,application/pdf,text/plain" required><small>PDF or TXT · up to 5 MB</small></label>
       <p class="form-error" data-cv-error role="alert"></p>
       <div class="cv-library" data-cv-library></div>
-      <div class="dialog-actions"><button class="button button-secondary" value="cancel">Close</button><button class="button button-primary" type="submit" value="default">Upload version</button></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" value="cancel">Close</button><button class="button button-primary" type="submit" value="default">Upload version</button></div>
     </form>
   </dialog>
 
@@ -213,12 +208,12 @@
       <header class="column-heading"><h3 tabindex="-1"></h3><span data-stage-total></span></header>
       <p class="stage-message" role="status"></p>
       <button type="button" class="text-action" data-stage-retry hidden>Retry</button>
-      <div class="column-cards"></div>
       <div class="stage-pager" hidden>
         <button type="button" class="text-action" data-previous>Previous</button>
         <span data-page-number></span>
         <button type="button" class="text-action" data-next>Next</button>
       </div>
+      <div class="column-cards"></div>
     </section>
   </template>
   <template id="application-card-template">

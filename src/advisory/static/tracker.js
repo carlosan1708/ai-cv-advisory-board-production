@@ -93,7 +93,8 @@
 
   function renderBoard() {
     document.querySelector(".pipeline-summary").hidden = false;
-    document.querySelector("[data-mobile-filter]").disabled = false;
+    const stagePicker = document.querySelector("[data-mobile-filter]");
+    stagePicker.disabled = false;
     const total = Object.values(state.totals).reduce((sum, n) => sum + n, 0);
     empty.hidden = total !== 0;
     board.hidden = total === 0;
@@ -108,7 +109,12 @@
       filter.classList.toggle("active", state.filter === status);
       filter.setAttribute("aria-pressed", String(state.filter === status));
     });
-    document.querySelector("[data-mobile-filter]").value = state.filter;
+    for (const option of stagePicker.options) {
+      option.text = option.value === "all"
+        ? `All stages (${total})`
+        : `${labels[option.value]} (${state.totals[option.value]})`;
+    }
+    stagePicker.value = state.filter;
     document.querySelector("[data-clear-filter]").hidden = state.filter === "all";
   }
 
@@ -127,7 +133,9 @@
     try {
       const params = new URLSearchParams({ status });
       if (cursors.at(-1)) params.set("cursor", cursors.at(-1));
-      const page = await api(`/api/applications/page?${params}`);
+      const page = state.totals[status] === 0
+        ? { items: [], next_cursor: null }
+        : await api(`/api/applications/page?${params}`);
       if (stage.request !== request) return;
       if (!page.items.length && cursors.length > 1) {
         await loadStage(status, cursors.slice(0, -1), focus);
@@ -537,7 +545,9 @@
       renderBoard();
       document.querySelector("[data-open-archive]").disabled = false;
       boardMessage("");
-      await Promise.all(statuses.map(status => loadStage(status, stages.get(status).cursors)));
+      await Promise.all(statuses.map(status =>
+        loadStage(status, totals[status] === 0 ? [null] : stages.get(status).cursors)
+      ));
     } catch (error) {
       if (refreshId === request) boardMessage(`Could not load your workspace. ${error.message}`, true);
     }

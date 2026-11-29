@@ -175,7 +175,7 @@
         $("[data-draft-text]").value = result.draft.cv_text;
         $("[data-draft-label]").value = `${cvLabel(state.app.cv_version_id) || "CV"} · ${state.app.company}`.slice(0, 100);
         $("[data-draft]").hidden = false;
-        $("[data-draft]").scrollIntoView({ behavior: "smooth", block: "start" });
+        $("[data-draft]").scrollIntoView({ block: "start" });
       });
       state.answersLoaded = false;
       setApp(await api(base));
