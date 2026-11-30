@@ -55,17 +55,4 @@ The follow-up verified the dashboard at 1380, 390 and 320 px with seeded roles. 
 
 CV saves belong to the opening of the upload or edit dialog that submitted them. A successful save always updates the library. A response from an earlier opening can arrive while the user edits another CV without closing that editor or resetting its draft. Browser regressions in `test_workspace_recovery.py` delay a save and overlap stage moves, check the exact read endpoints and exercise bookmark recovery in both pickers.
 
-The review run passed 157 unit/API tests at 90.41% coverage and all 41 local Chromium scenarios using the in-process FastAPI transport. The dedicated external command also produced an explicit configuration error for each target when run without settings.
-
-## External validation
-
-Run `pytest tests_external --no-cov -q` for the external checks, or select one with `-k demo_shop` or `-k portafolio`. The dedicated suite reports missing settings for each target and exits unsuccessfully. The Advisory Board browser suite runs separately with `pytest tests_e2e --no-cov -q` against an isolated workspace.
-
-| Destination | Configuration and action | Result in the review worktree |
-| --- | --- | --- |
-| demo-shop | Set `DEMO_SHOP_E2E_URL` to the sample API. From the upstream sample directory, `node src/main.js` starts it at `http://127.0.0.1:3000/`. Read two catalog pages and open the second product by ID. | Passed on an isolated copy of the upstream server. It returned coffee, then the enamel mug, and the mug detail matched at 1250 cents. The sandbox denied TCP loopback, so the local check sent the HTTP requests to the actual Node server over a Windows named pipe. |
-| portafolio-carlosan1708 | Set `PORTAFOLIO_CARLOSAN1708_E2E_URL`, `_E2E_LINK` and `_E2E_HEADING` with the same project prefix. The owner's profile links the public portfolio. The candidate flow clicks “View projects ↓” and checks that “Projects” enters the viewport. | The public page reader reached the site and found the link text. The Chromium attempt failed during DNS resolution (`ERR_NAME_NOT_RESOLVED`), before the click. The target and action still await owner confirmation. |
-
-The sample is a JSON API. Its server, catalog and test files were checked against upstream Git blob IDs at revision `0c1131664f629bc4bebd236f7f973de0415e898a`. [Shipyard demo-shop source](https://github.com/carlosan1708/shipyard/tree/0c1131664f629bc4bebd236f7f973de0415e898a/examples/demo-shop)
-
-The portfolio URL comes from the owner's published profile. [Profile](https://github.com/carlosan1708/carlosan1708) · [Public portfolio](https://carlosan1708-portfolio.web.app/)
+Run `pytest` for the Advisory Board unit and API tests. Run `pytest tests_e2e --no-cov -q` for the Advisory Board browser suite against an isolated workspace.
