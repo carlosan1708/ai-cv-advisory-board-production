@@ -165,6 +165,8 @@ pytest tests_e2e --override-ini='testpaths=tests_e2e' --no-cov -q
 
 The default pytest gate enforces at least **85% coverage** for `src/advisory`.
 
+Run `pytest tests_external --no-cov -q` for the dedicated demo-shop and portfolio checks. Each requires an explicit target. [External validation settings and results](docs/specs/017-product-ux.md#external-validation)
+
 ---
 
 ## 🧪 Tests and evaluations

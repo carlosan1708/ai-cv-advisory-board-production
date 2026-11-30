@@ -11,7 +11,8 @@
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const detail = payload.detail;
-      throw new Error((Array.isArray(detail) ? detail.map((item) => item.msg).join(" ") : typeof detail === "object" && detail ? detail.message : detail) || "Something went wrong. Try again.");
+      const message = Array.isArray(detail) ? detail.map(item => item.msg).join(" ") : detail?.message || detail;
+      throw Object.assign(new Error(message || "Something went wrong. Try again."), { status: response.status });
     }
     return payload;
   }
@@ -32,12 +33,13 @@
     additions.forEach(item => select.add(new Option(`${item.role} — ${item.company}`, item.id)));
   });
   async function load() {
-    state.applications = await firstApplications();
+    const picker = await firstApplications();
+    state.applications = picker.items;
     const select = $("[data-practice-application]");
     select.replaceChildren(new Option(state.applications.length ? "Choose an application" : "No applications yet", ""));
     state.applications.forEach((item) => select.add(new Option(`${item.role} — ${item.company}`, item.id)));
-    const requested = new URLSearchParams(location.search).get("application");
-    const id = state.applications.some((item) => item.id === requested) ? requested : state.applications.length === 1 ? state.applications[0].id : "";
+    const onlyChoice = !picker.missingBookmark && state.applications.length === 1;
+    const id = picker.requested?.id || (onlyChoice ? state.applications[0].id : "");
     select.value = id;
     $("[data-loading-workspace]").hidden = true;
     $("[data-choice-hint]").hidden = Boolean(id);

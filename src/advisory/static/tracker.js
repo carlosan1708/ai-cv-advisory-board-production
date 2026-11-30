@@ -193,7 +193,7 @@
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status })
       });
       stages.get(status).cursors = [null];
-      await refreshWorkspace();
+      await refreshWorkspace([previous, status]);
       const destination = stages.get(state.filter === "all" || state.filter === status ? status : previous);
       destination.column.querySelector("h3").focus();
     } catch (error) {
@@ -532,20 +532,33 @@
   document.querySelector("[data-dismiss-guide]").onclick = () => { guide.open = false; guide.querySelector("summary").focus(); };
 
   let refreshId = 0;
-  async function refreshWorkspace() {
+  const pendingStages = new Set();
+  let needsCvLibrary = false;
+  async function refreshWorkspace(changedStages) {
+    if (!changedStages) needsCvLibrary = true;
+    for (const status of changedStages || statuses) pendingStages.add(status);
     const request = ++refreshId;
     document.querySelector("[data-open-archive]").disabled = true;
     boardMessage("Loading applications…");
     try {
-      const [totals, cvs] = await Promise.all([api("/api/applications/totals"), api("/api/cv-versions")]);
+      const [totals, cvs] = await Promise.all([
+        api("/api/applications/totals"),
+        needsCvLibrary ? api("/api/cv-versions") : null
+      ]);
       if (refreshId !== request) return;
       state.totals = totals;
-      state.cvs = cvs;
-      renderCvLibrary();
+      if (cvs !== null) {
+        state.cvs = cvs;
+        renderCvLibrary();
+        needsCvLibrary = false;
+      }
       renderBoard();
       document.querySelector("[data-open-archive]").disabled = false;
       boardMessage("");
-      await Promise.all(statuses.map(status =>
+      // A superseded totals request leaves its stages for the latest request.
+      const affected = [...pendingStages];
+      pendingStages.clear();
+      await Promise.all(affected.map(status =>
         loadStage(status, totals[status] === 0 ? [null] : stages.get(status).cursors)
       ));
     } catch (error) {
@@ -553,7 +566,7 @@
     }
   }
 
-  document.querySelector("[data-board-retry]").onclick = () => refreshWorkspace();
+  document.querySelector("[data-board-retry]").onclick = () => refreshWorkspace([]);
   function start() {
     refreshWorkspace();
     if (location.hash === "#history") openHistory();

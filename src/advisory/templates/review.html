@@ -30,6 +30,7 @@
       <div class="progress-step" data-step-indicator="3"><span class="progress-marker">3</span><div><strong>Review</strong><small>Check and run</small></div></div>
     </nav>
     <p class="workspace-loading" role="status" data-loading-workspace>Loading your workspace&hellip;</p>
+    <p role="status" data-bookmark-notice hidden>The bookmarked application is no longer available.</p>
 
     <section class="review-panel" data-step="1" aria-labelledby="step-job-title">
       <div class="panel-heading"><span class="stage-label">Step 1 of 3</span><h2 id="step-job-title" tabindex="-1">Which job is this for?</h2></div>
@@ -117,7 +118,7 @@
     </section>
   </main>
   <script type="application/json" id="advisors-data">{{ advisors_data | tojson }}</script>
-  <script src="/static/workspace.js?v=1" defer></script>
-  <script src="/static/review.js?v=7" defer></script>
+  <script src="/static/workspace.js?v=2" defer></script>
+  <script src="/static/review.js?v=8" defer></script>
 </body>
 </html>

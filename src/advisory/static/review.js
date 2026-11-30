@@ -14,7 +14,7 @@
     if (!response.ok) {
       const detail = payload.detail;
       const message = Array.isArray(detail) ? detail.map((item) => item.msg).join(" ") : typeof detail === "object" && detail ? detail.message : detail;
-      throw new Error(message || "Something went wrong. Try again.");
+      throw Object.assign(new Error(message || "Something went wrong. Try again."), { status: response.status });
     }
     return payload;
   }
@@ -287,13 +287,13 @@
     renderApplications($("[data-application-select]").value);
   });
   async function load() {
-    const [cvs, applications] = await Promise.all([api("/api/cv-versions"), firstApplications()]);
-    state.cvs = cvs; state.applications = applications;
+    const [cvs, picker] = await Promise.all([api("/api/cv-versions"), firstApplications()]);
+    state.cvs = cvs; state.applications = picker.items;
     state.cvId = cvs[0]?.id || "";
     renderApplications(); renderAdvisors();
     $("[data-loading-workspace]").hidden = true;
-    const requested = applications.find((item) => item.id === new URLSearchParams(location.search).get("application"));
-    if (!requested) { setMode("new"); showStep(1); return; }
+    const requested = picker.requested;
+    if (!requested) { setMode(picker.missingBookmark ? "existing" : "new"); showStep(1); return; }
     // Started from an application: skip whatever is already known.
     renderApplications(requested.id); setMode("existing");
     if (requested.cv_version_id) state.cvId = requested.cv_version_id;

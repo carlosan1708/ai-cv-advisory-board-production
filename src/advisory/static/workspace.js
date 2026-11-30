@@ -35,13 +35,23 @@ window.AdvisoryWorkspace = (() => {
     };
     return async () => {
       const page = await api("/api/applications/page");
-      const requested = new URLSearchParams(location.search).get("application");
-      if (requested && !page.items.some(item => item.id === requested)) {
-        page.items.unshift(await api(`/api/applications/${encodeURIComponent(requested)}`));
+      const url = new URL(location.href);
+      const id = url.searchParams.get("application");
+      let requested = page.items.find(item => item.id === id);
+      if (id && !requested) {
+        try {
+          requested = await api(`/api/applications/${encodeURIComponent(id)}`);
+          page.items.unshift(requested);
+        } catch (error) {
+          if (error.status !== 404) throw error;
+          document.querySelector("[data-bookmark-notice]").hidden = false;
+          url.searchParams.delete("application");
+          history.replaceState(history.state, "", url);
+        }
       }
       cursor = page.next_cursor;
       button.hidden = !cursor;
-      return page.items;
+      return { items: page.items, requested, missingBookmark: Boolean(id && !requested) };
     };
   }
 

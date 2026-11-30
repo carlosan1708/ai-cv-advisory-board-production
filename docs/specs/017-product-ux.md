@@ -16,9 +16,9 @@ The guide links creation, exact-version attachment and guided review. Only its v
 
 `GET /api/applications/page` returns card summaries and an optional next cursor. It accepts an optional stage, defaults to 20 cards and caps pages at 50. The cursor contains an owner/filter scope and the last update time and ID. Each query uses the signed-in owner independently of the cursor. Descending ID breaks timestamp ties, including when the last record of the previous page has since been deleted. The original list endpoint keeps its contract.
 
-The dashboard gets all five totals separately. Each stage has its own cursor history. Previous and Next keep keyboard focus in the stage. Browser Back and the detail page's return links restore the dashboard entry. Saving or moving a role refreshes the board. If the last card leaves a page, the stage walks back to a populated page. Before archive confirmation, the dialog fetches fresh totals and the active CV list. History opens the resulting read-only archive.
+The dashboard gets all five totals separately. Each stage has its own cursor history. Previous and Next keep keyboard focus in the stage. Browser Back and the detail page's return links restore the dashboard entry. Moving a role refreshes the totals and the pages for its source and destination. Overlapping moves accumulate the affected stages until the latest totals arrive. The board reuses its loaded CV library. If the last card leaves a page, the stage walks back to a populated page. Before archive confirmation, the dialog fetches fresh totals and the active CV list. History opens the resulting read-only archive.
 
-Review and Practice start with recent options and can load more. A direct link to an older application retrieves that application explicitly. One shared navigation landmark wraps on small screens and exposes Access after the session confirms the administrator role.
+Review and Practice start with recent options and can load more. A direct link to an older application retrieves that application explicitly. A missing bookmark clears the stale query parameter, displays a notice and keeps the active choices available. Temporary lookup errors retain the bookmark for retry. One shared navigation landmark wraps on small screens and exposes Access after the session confirms the administrator role.
 
 ## Firestore rollout handoff
 
@@ -51,13 +51,21 @@ An independent code review caught two keyboard issues. Pressing Enter could acti
 
 The follow-up verified the dashboard at 1380, 390 and 320 px with seeded roles. At each width, opening a card and returning restored its stage filter. Three populated stages produced three page reads. The seven main routes fit each width without horizontal page overflow. Chromium used the in-process FastAPI transport because the sandbox denied TCP loopback. Live HTTP and Google sign-in remain host checks.
 
-## External browser validation
+## Review follow-up
 
-`tests_e2e/test_external_destinations.py` accepts a test URL, the accessible name of a primary navigation link and the heading expected at its destination. It performs a read-only click and checks the visible result. Set all three variables for each destination before running the module with Playwright.
+CV saves belong to the opening of the upload or edit dialog that submitted them. A successful save always updates the library. A response from an earlier opening can arrive while the user edits another CV without closing that editor or resetting its draft. Browser regressions in `test_workspace_recovery.py` delay a save and overlap stage moves, check the exact read endpoints and exercise bookmark recovery in both pickers.
 
-| Destination | Environment variable prefix | Outcome in this worktree |
+The review run passed 157 unit/API tests at 90.41% coverage and all 41 local Chromium scenarios using the in-process FastAPI transport. The dedicated external command also produced an explicit configuration error for each target when run without settings.
+
+## External validation
+
+Run `pytest tests_external --no-cov -q` for the external checks, or select one with `-k demo_shop` or `-k portafolio`. The dedicated suite reports missing settings for each target and exits unsuccessfully. The Advisory Board browser suite runs separately with `pytest tests_e2e --no-cov -q` against an isolated workspace.
+
+| Destination | Configuration and action | Result in the review worktree |
 | --- | --- | --- |
-| demo-shop | DEMO_SHOP | Pending test URL and agreed link/heading |
-| portafolio-carlosan1708 | PORTAFOLIO_CARLOSAN1708 | Pending test URL and agreed link/heading |
+| demo-shop | Set `DEMO_SHOP_E2E_URL` to the sample API. From the upstream sample directory, `node src/main.js` starts it at `http://127.0.0.1:3000/`. Read two catalog pages and open the second product by ID. | Passed on an isolated copy of the upstream server. It returned coffee, then the enamel mug, and the mug detail matched at 1250 cents. The sandbox denied TCP loopback, so the local check sent the HTTP requests to the actual Node server over a Windows named pipe. |
+| portafolio-carlosan1708 | Set `PORTAFOLIO_CARLOSAN1708_E2E_URL`, `_E2E_LINK` and `_E2E_HEADING` with the same project prefix. The owner's profile links the public portfolio. The candidate flow clicks “View projects ↓” and checks that “Projects” enters the viewport. | The public page reader reached the site and found the link text. The Chromium attempt failed during DNS resolution (`ERR_NAME_NOT_RESOLVED`), before the click. The target and action still await owner confirmation. |
 
-Append `_E2E_URL`, `_E2E_LINK` and `_E2E_HEADING` to each prefix. The candidate GitHub repository and GitHub Pages URLs returned 404 for both names. Keep the Advisory Board suite, which creates and archives synthetic records, pointed at an isolated local workspace.
+The sample is a JSON API. Its server, catalog and test files were checked against upstream Git blob IDs at revision `0c1131664f629bc4bebd236f7f973de0415e898a`. [Shipyard demo-shop source](https://github.com/carlosan1708/shipyard/tree/0c1131664f629bc4bebd236f7f973de0415e898a/examples/demo-shop)
+
+The portfolio URL comes from the owner's published profile. [Profile](https://github.com/carlosan1708/carlosan1708) · [Public portfolio](https://carlosan1708-portfolio.web.app/)
