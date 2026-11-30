@@ -1,4 +1,5 @@
 (() => {
+  const pageSize = 10;
   const statuses = ["interested", "applied", "interviewing", "offer", "closed"];
   const labels = { interested: "Interested", applied: "Applied", interviewing: "Interviewing", offer: "Offer", closed: "Closed" };
   const state = { totals: {}, cvs: [], archives: [], filter: "all" };
@@ -78,11 +79,12 @@
 
   const stages = new Map();
   const savedBoard = history.state?.board;
+  const savedCursors = savedBoard?.pageSize === pageSize ? savedBoard.cursors : null;
   state.filter = statuses.includes(savedBoard?.filter) ? savedBoard.filter : "all";
 
   function rememberBoard() {
     const cursors = Object.fromEntries(statuses.map(status => [status, stages.get(status).cursors]));
-    history.replaceState({ ...history.state, board: { filter: state.filter, cursors } }, "");
+    history.replaceState({ ...history.state, board: { filter: state.filter, pageSize, cursors } }, "");
   }
 
   function boardMessage(text, retry = false) {
@@ -131,7 +133,7 @@
     pager.hidden = true;
     retry.hidden = true;
     try {
-      const params = new URLSearchParams({ status });
+      const params = new URLSearchParams({ status, limit: String(pageSize) });
       if (cursors.at(-1)) params.set("cursor", cursors.at(-1));
       const page = state.totals[status] === 0
         ? { items: [], next_cursor: null }
@@ -167,7 +169,7 @@
     column.dataset.status = status;
     column.querySelector("h3").textContent = labels[status];
     column.setAttribute("aria-label", labels[status]);
-    const stage = { column, next: null, request: 0, cursors: savedBoard?.cursors?.[status] || [null] };
+    const stage = { column, next: null, request: 0, cursors: savedCursors?.[status] || [null] };
     stages.set(status, stage);
     column.querySelector("[data-previous]").onclick = () => loadStage(status, stage.cursors.slice(0, -1), true);
     column.querySelector("[data-next]").onclick = () => loadStage(status, [...stage.cursors, stage.next], true);

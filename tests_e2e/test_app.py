@@ -2,9 +2,10 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from playwright.sync_api import ConsoleMessage, Page, expect
+from playwright.sync_api import ConsoleMessage, Page, Request, expect
 
 BASE_URL = os.getenv("E2E_BASE_URL", "http://127.0.0.1:8000")
 CV_TEXT = "EXPERIENCE\nBuilt Python services\nSKILLS\nPython\nEDUCATION\nComputer Science"
@@ -663,51 +664,126 @@ def test_application_page_practice_tab_uses_the_shared_deck(page: Page) -> None:
 def test_stage_paging_retries_restores_context_and_keeps_global_counts(page: Page) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
     company = f"Paging {uuid4().hex[:6]}"
-    for n in range(21):
-        result = page.request.post(
-            f"{BASE_URL}/api/applications", data={"company": company, "role": f"Role {n}", "status": "closed"}
+    roles = {
+        "closed": [f"{company} Closed {n}" for n in range(23)],
+        "offer": [f"{company} Offer {n}" for n in range(13)],
+    }
+    for status, names in roles.items():
+        for role in reversed(names):
+            result = page.request.post(
+                f"{BASE_URL}/api/applications", data={"company": company, "role": role, "status": status}
+            )
+            assert result.ok
+
+    reads = []
+
+    def record_page_read(request: Request) -> None:
+        url = urlsplit(request.url)
+        if url.path == "/api/applications/page":
+            reads.append(parse_qs(url.query))
+
+    page.on("request", record_page_read)
+
+    def closed_page(url: str, *, has_cursor: bool) -> bool:
+        parsed = urlsplit(url)
+        params = parse_qs(parsed.query)
+        return (
+            parsed.path == "/api/applications/page"
+            and params.get("status") == ["closed"]
+            and ("cursor" in params) == has_cursor
         )
-        assert result.ok
 
     # Hold the first stage response so the loading and empty states can be distinguished.
     held = []
-    url = "**/api/applications/page?status=closed"
-    page.route(url, lambda route: held.append(route))
+    page.route(lambda url: closed_page(url, has_cursor=False), lambda route: held.append(route), times=1)
     page.goto(f"{BASE_URL}/dashboard")
     stage = page.locator('section[data-status="closed"]')
+    offer = page.locator('section[data-status="offer"]')
+    closed_heading = stage.get_by_role("heading", name="Closed", exact=True)
+    closed_cards = stage.locator(".application-card .card-open")
+    offer_cards = offer.locator(".application-card .card-open")
+    stage_picker = page.locator("[data-mobile-filter]")
     expect(stage.locator(".stage-message")).to_have_text("Loading applications…")
+    expect(stage.locator(".column-cards")).to_have_attribute("aria-busy", "true")
     expect(page.locator("[data-empty]")).to_be_hidden()
-    page.wait_for_function("document.querySelector('[data-status=closed] .column-cards')"
-                           ".getAttribute('aria-busy') === 'true'")
-    # Playwright dispatches the intercepted request while resolving browser actions.
-    page.locator("[data-mobile-filter]").select_option("closed")
-    assert held
+    expect(offer_cards).to_have_text(roles["offer"][:10])
+    stage_picker.select_option("closed")
     held[0].fallback()
-    page.unroute(url)
 
     page.get_by_role("button", name="Dismiss guide").click()
     expect(page.locator("[data-guide] summary")).to_be_focused()
-    expect(stage.locator(".application-card")).to_have_count(20)
-    page.route("**/api/applications/page?status=closed&cursor=*",
-               lambda route: route.fulfill(status=503, json={"detail": "Temporary failure"}), times=1)
+    expect(closed_cards).to_have_count(10)
+    expect(closed_cards).to_have_text(roles["closed"][:10])
+    expect(stage.get_by_role("button", name="Previous")).to_be_disabled()
+    first_page_reads = len(reads)
+
+    stage_picker.select_option("offer")
+    offer.get_by_role("button", name="Next").press("Enter")
+    expect(offer.locator("[data-page-number]")).to_have_text("Page 2")
+    expect(offer_cards).to_have_text(roles["offer"][10:])
+    expect(offer.get_by_role("button", name="Next")).to_be_disabled()
+    expect(stage.locator("[data-page-number]")).to_have_text("Page 1")
+    expect(closed_cards).to_have_text(roles["closed"][:10])
+
+    stage_picker.select_option("closed")
+    page.route(
+        lambda url: closed_page(url, has_cursor=True),
+        lambda route: route.fulfill(status=503, json={"detail": "Temporary failure"}),
+        times=1,
+    )
     stage.get_by_role("button", name="Next").press("Enter")
     retry = stage.get_by_role("button", name="Retry")
+    expect(stage.locator(".stage-message")).to_contain_text("Temporary failure")
     expect(retry).to_be_focused()
+    expect(offer_cards).to_have_text(roles["offer"][10:])
     retry.press("Enter")
     expect(stage.locator("[data-page-number]")).to_have_text("Page 2")
-    expect(stage.get_by_role("heading", name="Closed")).to_be_focused()
-    stage.get_by_role("link", name="Role 0", exact=True).click()
-    expect(page.get_by_test_id("app-role")).to_have_text("Role 0")
+    expect(closed_cards).to_have_text(roles["closed"][10:20])
+    expect(closed_heading).to_be_focused()
+    assert [params["status"] for params in reads[first_page_reads:]] == [["offer"], ["closed"], ["closed"]]
+    assert reads[-2] == reads[-1]
+    second_page_cursor = reads[-1]["cursor"]
+
+    detail_role = roles["closed"][10]
+    stage.get_by_role("link", name=detail_role, exact=True).click()
+    expect(page.get_by_test_id("app-role")).to_have_text(detail_role)
     page.get_by_role("link", name="All applications").click()
-    expect(page.locator("[data-mobile-filter]")).to_have_value("closed")
+    expect(stage_picker).to_have_value("closed")
     expect(stage.locator("[data-page-number]")).to_have_text("Page 2")
+    expect(closed_cards).to_have_text(roles["closed"][10:20])
+    expect(offer.locator("[data-page-number]")).to_have_text("Page 2")
+    expect(offer_cards).to_have_text(roles["offer"][10:])
+    page.wait_for_function("!document.querySelector('.column-cards[aria-busy=true]')")
+    reads_after_return = len(reads)
+
+    stage.get_by_role("button", name="Next").press("Enter")
+    expect(stage.locator("[data-page-number]")).to_have_text("Page 3")
+    expect(closed_cards).to_have_text(roles["closed"][20:])
+    expect(stage.get_by_role("button", name="Next")).to_be_disabled()
+    stage.get_by_role("button", name="Previous").press("Enter")
+    expect(stage.locator("[data-page-number]")).to_have_text("Page 2")
+    expect(closed_cards).to_have_text(roles["closed"][10:20])
+    stage.get_by_role("button", name="Previous").press("Enter")
+    expect(stage.locator("[data-page-number]")).to_have_text("Page 1")
+    expect(closed_cards).to_have_text(roles["closed"][:10])
+    expect(closed_heading).to_be_focused()
+    stage_picker.select_option("all")
+    expect(offer.locator("[data-page-number]")).to_have_text("Page 2")
+    expect(offer_cards).to_have_text(roles["offer"][10:])
+    previous_reads = reads[reads_after_return:]
+    assert [params["status"] for params in previous_reads] == [["closed"]] * 3
+    assert previous_reads[1]["cursor"] == second_page_cursor
+    assert "cursor" not in previous_reads[2]
+    assert all(params["limit"] == ["10"] for params in reads)
+
+    for status, names in roles.items():
+        expect(page.locator(f'[data-count="{status}"]')).to_have_text(str(len(names)))
+        expect(page.locator(f'[data-status="{status}"] [data-stage-total]')).to_have_text(str(len(names)))
     total = sum(int(value) for value in page.locator("[data-count]").all_text_contents())
     page.get_by_role("button", name="Archive & start fresh").click()
     expect(page.locator("[data-archive-summary]")).to_contain_text(f"{total} applications and")
     page.keyboard.press("Escape")
     expect(page.get_by_role("button", name="Archive & start fresh")).to_be_focused()
-    stage.get_by_role("button", name="Previous").click()
-    expect(stage.locator("[data-page-number]")).to_have_text("Page 1")
     expect(page.locator("[data-dismiss-guide]")).to_be_hidden()
     page.locator("[data-guide] summary").press("Enter")
     expect(page.locator("[data-dismiss-guide]")).to_be_visible()
