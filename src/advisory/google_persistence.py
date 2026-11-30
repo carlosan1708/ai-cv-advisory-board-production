@@ -1,18 +1,25 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from advisory.ai_audit import AiAuditEvent
 from advisory.budget import BudgetExceededError, BudgetSnapshot, Reservation
 from advisory.career import (
     Application,
     ApplicationCreate,
+    ApplicationPage,
+    ApplicationStatus,
     ApplicationUpdate,
     CvVersion,
     WorkspaceArchive,
     WorkspaceArchiveDetail,
+    page_boundary,
 )
 from advisory.career_repository import EmptyWorkspaceError, NotFoundError
+
+if TYPE_CHECKING:
+    from google.cloud.firestore_v1 import Query, Transaction
 
 
 class FirestoreAiAuditRepository:
@@ -62,6 +69,59 @@ class GoogleCareerRepository:
             if (item := Application.model_validate(document.to_dict())).archive_id is None
         ]
         return sorted(applications, key=lambda item: item.updated_at, reverse=True)
+
+    def _active_query(self, owner_id: str, transaction: Transaction) -> Query:
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        user = self._user(owner_id)
+        query = user.collection("applications")
+        # Before spec 014 active documents omitted archive_id. The first archive
+        # atomically stamps every such document. Subsequent creates write explicit null.
+        if user.collection("workspace_archives").limit(1).get(transaction=transaction):
+            query = query.where(filter=FieldFilter("archive_id", "==", None))
+        return query  # type: ignore[no-any-return]
+
+    def application_page(
+        self, owner_id: str, status: ApplicationStatus | None, limit: int, cursor: str | None
+    ) -> ApplicationPage:
+        from google.cloud.firestore_v1 import transactional
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        after = page_boundary(cursor, owner_id, status)
+
+        @transactional
+        def read(transaction: Transaction) -> ApplicationPage:
+            query = self._active_query(owner_id, transaction)
+            if status is not None:
+                query = query.where(filter=FieldFilter("status", "==", status.value))
+            query = query.order_by("updated_at", direction="DESCENDING")
+            query = query.order_by("id", direction="DESCENDING")
+            if after:
+                query = query.start_after({"updated_at": after[0], "id": after[1]})
+            docs = query.limit(limit + 1).get(transaction=transaction)
+            return ApplicationPage.build(
+                [Application.model_validate(doc.to_dict()) for doc in docs], limit, owner_id, status
+            )
+
+        return read(self.db.transaction(read_only=True))  # type: ignore[no-any-return]
+
+    def application_totals(self, owner_id: str) -> dict[ApplicationStatus, int]:
+        from google.cloud.firestore_v1 import transactional
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        @transactional
+        def read(transaction: Transaction) -> dict[ApplicationStatus, int]:
+            base = self._active_query(owner_id, transaction)
+            totals = {}
+            for status in ApplicationStatus:
+                query = base.where(filter=FieldFilter("status", "==", status.value))
+                # The SDK annotates count() as a class and flattens its result
+                # type, but returns an instance and one list per aggregation row.
+                result = query.count().get(transaction=transaction)  # type: ignore[call-arg]
+                totals[status] = int(result[0][0].value)  # type: ignore[index]
+            return totals
+
+        return read(self.db.transaction(read_only=True))  # type: ignore[no-any-return]
 
     def get_application(self, owner_id: str, application_id: str) -> Application:
         snapshot = self._user(owner_id).collection("applications").document(application_id).get()

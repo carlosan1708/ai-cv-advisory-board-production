@@ -8,25 +8,28 @@
   {% if auth_mode == "google" %}<script src="https://accounts.google.com/gsi/client" async defer></script>{% endif %}
 </head>
 <body class="tracker-page practice-page">
+  <a class="skip-link" href="#main-content">Skip to content</a>
   {% if auth_mode == "google" %}
   <section class="auth-gate" data-auth-gate data-client-id="{{ google_oauth_client_id }}"><div class="auth-panel"><a class="auth-back" href="/">&larr; Choose another mode</a><div class="auth-brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="overline">Private workspace</span></div><h1>Practise for your interviews.</h1><p>Sign in with an approved Google account to practise questions for your applications.</p><div class="auth-signin" data-google-signin></div><div class="access-state" data-access-state hidden><strong data-access-title></strong><p data-access-copy></p><button class="button button-primary" type="button" data-request-access>Request access</button></div><small data-auth-error role="alert"></small></div></section>
   {% endif %}
   <header class="tracker-header workspace-header-nav">
     <a class="brand" href="/dashboard"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-copy"><strong>AI CV</strong><small>Career workspace</small></span></a>
-    <nav aria-label="Workspace navigation"><a href="/dashboard">Dashboard</a><a href="/review">Guided review</a><a class="active" href="/practice">Practice</a><a href="/cvs">CV Library</a><a href="/admin" data-admin-link hidden>Access</a></nav>
+    {% include "_workspace_nav.html" %}
     <a class="button button-secondary button-small" href="/dashboard">Back to dashboard</a>
   </header>
 
-  <main class="practice-shell">
+  <main id="main-content" tabindex="-1" class="practice-shell">
     <section class="practice-intro">
       <div><span class="overline">Interview practice</span><h1>Practise until it's easy.</h1><p>Answer out loud, flip the card, and rate yourself. Cards you find hard come back sooner; mastered ones wait longer. Move up a level when you're ready.</p></div>
-      <label class="practice-application">Application <select data-practice-application data-testid="practice-application"><option value="">Choose an application</option></select></label>
+      <div><label class="practice-application">Application <select data-practice-application data-testid="practice-application"><option value="">Choose an application</option></select></label><button type="button" class="text-action" data-more-applications hidden>Load more applications</button><span role="status" data-picker-status></span></div>
     </section>
-    <p class="workspace-loading" data-loading-workspace>Loading your workspace&hellip;</p>
+    <p class="workspace-loading" role="status" data-loading-workspace>Loading your workspace&hellip;</p>
+    <p role="status" data-bookmark-notice hidden>The bookmarked application is no longer available.</p>
+    <p data-choice-hint hidden>Choose an application above to open its deck, or <a href="/dashboard">add an application</a>.</p>
     {% include "_practice_deck.html" %}
   </main>
-  <nav class="mobile-workspace-nav" aria-label="Mobile workspace navigation"><a href="/dashboard">Dashboard</a><a href="/review">Review</a><a class="active" href="/practice">Practice</a><a href="/cvs">CVs</a></nav>
-  <script src="/static/practice-deck.js?v=1" defer></script>
-  <script src="/static/practice.js?v=2" defer></script>
+  <script src="/static/practice-deck.js?v=2" defer></script>
+  <script src="/static/workspace.js?v=2" defer></script>
+  <script src="/static/practice.js?v=4" defer></script>
 </body>
 </html>

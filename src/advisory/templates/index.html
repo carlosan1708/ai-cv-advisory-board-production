@@ -9,6 +9,7 @@
   <script src="/static/app.js?v=11" defer></script>
 </head>
 <body class="workspace-page{% if assessment %} has-results{% endif %}{% if error %} has-error{% endif %}">
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="app-header workspace-header">
     <a class="brand" href="/" aria-label="AI CV Advisory Board home">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -20,7 +21,7 @@
     </div>
   </header>
 
-  <main class="workspace-shell">
+  <main id="main-content" tabindex="-1" class="workspace-shell">
     {% if assessment %}
     <div class="workspace-title results-title-block">
       <div><span class="overline">CV–job review</span><h1>Your match is ready.</h1><p>Start with the evidence match, understand the biggest gaps, then use your panel's recommendations.</p></div>
@@ -30,7 +31,7 @@
     <div class="workspace-title">
       <span class="overline">Free AI review</span>
       <h1>Review your CV against a real job.</h1>
-      <p>Upload your CV, add the public job link, and get a clear AI-assisted job match. Files are processed for this request and are not persisted.</p>
+      <p>Upload or paste your CV, add the posting, then choose your advisors. Your review lasts for this session.</p>
     </div>
     {% endif %}
 

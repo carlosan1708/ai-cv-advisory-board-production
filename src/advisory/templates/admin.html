@@ -9,19 +9,21 @@
   {% if auth_mode == "google" %}<script src="https://accounts.google.com/gsi/client" async defer></script>{% endif %}
 </head>
 <body class="admin-page" data-auth-mode="{{ auth_mode }}" data-client-id="{{ google_oauth_client_id }}">
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <div class="admin-auth" data-admin-auth {% if auth_mode != "google" %}hidden{% endif %}>
     <div><span class="overline">Administrator</span><h1>Sign in to manage the workspace.</h1><p>Usage, AI audit metadata, and access controls are available only to the configured administrator.</p><div data-google-signin></div><small data-auth-error></small></div>
   </div>
   <header class="app-header shell">
     <a class="brand" href="/dashboard"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-copy"><strong>AI CV</strong><small>Admin control center</small></span></a>
-    <nav class="admin-nav"><a href="/dashboard">Dashboard</a><a href="/cvs">CV Library</a><a class="active" href="/admin">Admin</a></nav>
+    {% include "_workspace_nav.html" %}
   </header>
-  <main class="admin-shell shell" data-admin-content>
+  <main id="main-content" tabindex="-1" class="admin-shell shell" data-admin-content>
     <section class="admin-heading">
       <div><span class="overline">Private operations</span><h1>Know what the app is doing.</h1><p>Monitor AI spend and reliability, inspect privacy-safe review history, and control who can enter the private workspace.</p></div>
       <button class="text-action as-button" type="button" data-refresh>Refresh data</button>
     </section>
 
+    <p data-admin-status role="status">Loading workspace data…</p>
     <section class="admin-metrics" aria-label="AI operations summary">
       <article><span>Project AI spend</span><strong data-project-spend>—</strong><small data-project-period>Current month</small></article>
       <article><span>Free review pool</span><strong data-free-spend>—</strong><small data-free-remaining>— remaining</small></article>
@@ -59,6 +61,7 @@
   <template id="access-row"><article class="access-row"><div><strong data-email></strong><small data-subject></small></div><span class="access-status" data-status></span><div class="access-actions"><button type="button" data-approve>Approve</button><button type="button" data-reject>Reject</button></div></article></template>
   <template id="member-usage-row"><article class="member-usage-row"><div><strong data-member-email></strong><small data-member-caption></small></div><span data-member-total></span></article></template>
   <template id="review-row"><article class="review-row"><div class="review-status" data-review-status></div><div class="review-main"><strong data-review-title></strong><small data-review-detail></small></div><div class="review-score"><strong data-review-score></strong><small data-review-band></small></div><div class="review-cost"><strong data-review-cost></strong><small data-review-tokens></small></div><time data-review-time></time></article></template>
-  <script src="/static/admin.js?v=3" defer></script>
+  <script src="/static/workspace.js?v=1" defer></script>
+  <script src="/static/admin.js?v=4" defer></script>
 </body>
 </html>

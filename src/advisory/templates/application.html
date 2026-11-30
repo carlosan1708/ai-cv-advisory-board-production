@@ -4,22 +4,23 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Application | AI CV Advisory Board</title>
   <meta name="description" content="Everything about one application: the board report, a stronger CV, your answers, and interview practice.">
-  <link rel="stylesheet" href="/static/app.css?v=13"><link rel="stylesheet" href="/static/tracker.css?v=14"><link rel="stylesheet" href="/static/review.css?v=5"><link rel="stylesheet" href="/static/practice.css?v=2"><link rel="stylesheet" href="/static/application.css?v=1">
+  <link rel="stylesheet" href="/static/app.css?v=13"><link rel="stylesheet" href="/static/tracker.css?v=16"><link rel="stylesheet" href="/static/review.css?v=5"><link rel="stylesheet" href="/static/practice.css?v=2"><link rel="stylesheet" href="/static/application.css?v=1">
   {% if auth_mode == "google" %}<script src="https://accounts.google.com/gsi/client" async defer></script>{% endif %}
 </head>
 <body class="tracker-page application-page">
+  <a class="skip-link" href="#main-content">Skip to content</a>
   {% if auth_mode == "google" %}
   <section class="auth-gate" data-auth-gate data-client-id="{{ google_oauth_client_id }}"><div class="auth-panel"><a class="auth-back" href="/">&larr; Choose another mode</a><div class="auth-brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="overline">Private workspace</span></div><h1>Open this application.</h1><p>Sign in with an approved Google account to see its report, answers, and practice.</p><div class="auth-signin" data-google-signin></div><div class="access-state" data-access-state hidden><strong data-access-title></strong><p data-access-copy></p><button class="button button-primary" type="button" data-request-access>Request access</button></div><small data-auth-error role="alert"></small></div></section>
   {% endif %}
   <header class="tracker-header workspace-header-nav">
     <a class="brand" href="/dashboard"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-copy"><strong>AI CV</strong><small>Career workspace</small></span></a>
-    <nav aria-label="Workspace navigation"><a class="active" href="/dashboard">Dashboard</a><a href="/review">Guided review</a><a href="/practice">Practice</a><a href="/cvs">CV Library</a><a href="/dashboard#history">History</a><a href="/admin" data-admin-link hidden>Access</a></nav>
+    {% include "_workspace_nav.html" %}
     <a class="button button-secondary button-small" href="/dashboard">Back to dashboard</a>
   </header>
 
-  <main class="app-shell" data-application-id="{{ application_id }}">
+  <main id="main-content" tabindex="-1" class="app-shell" data-application-id="{{ application_id }}">
     <a class="text-action app-back" href="/dashboard">&larr; All applications</a>
-    <p class="workspace-loading" data-loading-workspace>Loading the application&hellip;</p>
+    <p class="workspace-loading" role="status" data-loading-workspace>Loading the application&hellip;</p>
 
     <div data-app hidden>
       <section class="app-head">
@@ -37,21 +38,24 @@
       </section>
       <dl class="app-facts" data-app-facts></dl>
 
+      <p class="form-error" data-status-error role="alert"></p>
       <section class="next-step" data-next-step hidden>
         <div><span class="overline">Next step</span><strong data-next-title></strong><p data-next-hint></p></div>
         <a class="button button-primary" data-next-action data-testid="next-action"></a>
       </section>
 
       <nav class="app-tabs" role="tablist" aria-label="Application sections">
-        <button type="button" role="tab" data-tab="report">Report</button>
-        <button type="button" role="tab" data-tab="improve">Improve CV</button>
-        <button type="button" role="tab" data-tab="answers">Answers</button>
-        <button type="button" role="tab" data-tab="practice">Practice</button>
-        <button type="button" role="tab" data-tab="details">Details</button>
+        <button type="button" role="tab" id="tab-report" aria-controls="panel-report" data-tab="report">Report</button>
+        <button type="button" role="tab" id="tab-improve" aria-controls="panel-improve" data-tab="improve">Improve CV</button>
+        <button type="button" role="tab" id="tab-answers" aria-controls="panel-answers" data-tab="answers">Answers</button>
+        <button type="button" role="tab" id="tab-practice" aria-controls="panel-practice" data-tab="practice">Practice</button>
+        <button type="button" role="tab" id="tab-details" aria-controls="panel-details" data-tab="details">Details</button>
       </nav>
 
+      <div class="workspace-feedback" role="status" data-tab-status hidden></div>
+
       <!-- Report -->
-      <section class="app-panel" data-panel="report" role="tabpanel" hidden>
+      <section class="app-panel" data-panel="report" role="tabpanel" id="panel-report" aria-labelledby="tab-report" hidden>
         <div class="panel-empty" data-report-empty hidden>
           <h2>No board review yet.</h2>
           <p data-report-empty-copy>The board compares your CV with this posting and saves the report here.</p>
@@ -64,7 +68,7 @@
       </section>
 
       <!-- Improve CV -->
-      <section class="app-panel interview-panel" data-panel="improve" role="tabpanel" hidden data-interview>
+      <section class="app-panel interview-panel" data-panel="improve" role="tabpanel" id="panel-improve" aria-labelledby="tab-improve" hidden data-interview>
         <div class="interview-heading"><div><span class="overline">Improve this CV</span><h2>Answer a few questions. Get a stronger CV.</h2><p data-interview-intro>The AI asks about real work your CV doesn't show yet, then drafts a revised CV using only your CV and your answers. You edit the draft before anything is saved, and your original version is never changed.</p></div><button class="button button-primary" type="button" data-start-interview data-testid="start-interview">Start the interview</button></div>
         <p class="interview-notice" data-interview-notice hidden></p>
         <form class="interview-form" data-interview-form hidden>
@@ -91,7 +95,7 @@
       </section>
 
       <!-- Answers -->
-      <section class="app-panel answers-panel" data-panel="answers" role="tabpanel" hidden>
+      <section class="app-panel answers-panel" data-panel="answers" role="tabpanel" id="panel-answers" aria-labelledby="tab-answers" hidden>
         <div class="panel-intro"><h2>Answers I've given</h2><p>Keep what you answered on forms, to recruiters, and in interviews, so you stay consistent and can reuse good answers.</p></div>
         <input type="search" class="answers-search" placeholder="Search questions and answers" aria-label="Search answers" data-answers-search>
         <div class="answers-list" data-answers-list></div>
@@ -116,12 +120,12 @@
       </section>
 
       <!-- Practice -->
-      <section class="app-panel" data-panel="practice" role="tabpanel" hidden>
+      <section class="app-panel" data-panel="practice" role="tabpanel" id="panel-practice" aria-labelledby="tab-practice" hidden>
         {% include "_practice_deck.html" %}
       </section>
 
       <!-- Details -->
-      <section class="app-panel" data-panel="details" role="tabpanel" hidden>
+      <section class="app-panel" data-panel="details" role="tabpanel" id="panel-details" aria-labelledby="tab-details" hidden>
         <form class="details-form" data-details-form>
           <div class="field-grid two-columns">
             <label>Company <input name="company" maxlength="120" required autocomplete="organization"></label>
@@ -152,10 +156,10 @@
       </section>
     </div>
   </main>
-  <nav class="mobile-workspace-nav" aria-label="Mobile workspace navigation"><a class="active" href="/dashboard">Dashboard</a><a href="/review">Review</a><a href="/practice">Practice</a><a href="/cvs">CVs</a></nav>
   <script type="application/json" id="advisors-data">{{ advisors_data | tojson }}</script>
   <script src="/static/report.js?v=1" defer></script>
-  <script src="/static/practice-deck.js?v=1" defer></script>
-  <script src="/static/application.js?v=1" defer></script>
+  <script src="/static/practice-deck.js?v=2" defer></script>
+  <script src="/static/workspace.js?v=1" defer></script>
+  <script src="/static/application.js?v=2" defer></script>
 </body>
 </html>

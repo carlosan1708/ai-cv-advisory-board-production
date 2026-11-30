@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from advisory import web
+from advisory.access import InMemoryAccessControl
 from advisory.ai_audit import AiAuditEvent, InMemoryAiAuditRepository
 from advisory.ingestion import JobDescriptionError
 from advisory.web import app
@@ -720,3 +721,48 @@ def test_free_review_uses_low_cost_model_and_members_use_stronger_model(
     assert web.ai_reviewer(free_tier=True) == "gpt-6-luna"
     assert web.ai_reviewer() == "gpt-6.1-terra"
     assert created == ["gpt-6-luna", "gpt-6.1-terra"]
+
+def test_page_api_preserves_full_list_and_reports_unfiltered_totals() -> None:
+    headers = {"x-advisory-user": "page-api"}
+    web.career_repository.clear()
+    for index in range(21):
+        response = client.post(
+            "/api/applications", headers=headers, json={"role": str(index), "company": "X"}
+        )
+        assert response.status_code == 201
+    first = client.get("/api/applications/page", headers=headers).json()
+    assert len(first["items"]) == 20
+    assert "owner_id" not in first["items"][0]
+    params = {"cursor": first["next_cursor"]}
+    assert client.get("/api/applications/page", headers=headers, params=params).json()["next_cursor"] is None
+    totals = client.get("/api/applications/totals", headers=headers).json()
+    assert totals == {"interested": 21, "applied": 0, "interviewing": 0, "offer": 0, "closed": 0}
+    assert len(client.get("/api/applications", headers=headers).json()) == 21
+    assert client.get("/api/applications/page?status=offer", headers=headers).json()["items"] == []
+    denied = client.get("/api/applications/page", headers={"x-advisory-user": "other"}, params=params)
+    assert denied.status_code == 422
+
+
+@pytest.mark.parametrize("query", ["limit=0", "limit=51", "limit=no", "status=unknown", "cursor=%25",
+                                   "cursor=", "cursor=e30="])
+def test_page_api_rejects_invalid_queries(query: str) -> None:
+    assert client.get(f"/api/applications/page?{query}").status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/tracker", "/dashboard", "/applications/bookmark", "/review",
+                                  "/practice", "/cvs", "/admin"])
+def test_private_pages_share_accessible_navigation(path: str) -> None:
+    html = client.get(path).text
+    nav = html.split('aria-label="Workspace navigation">')[1].split("</nav>")[0]
+    assert nav.count("aria-current=") == 1
+    for destination in ["/dashboard", "/review", "/practice", "/cvs", "/dashboard#history", "/admin"]:
+        assert f'href="{destination}"' in nav
+    assert 'data-admin-link hidden' in nav
+    assert 'href="#main-content"' in html
+
+
+@pytest.mark.parametrize("endpoint", ["page", "totals"])
+def test_application_paging_requires_workspace_approval(monkeypatch, endpoint: str) -> None:
+    monkeypatch.setattr(web, "access_control", InMemoryAccessControl(set()))
+    response = client.get(f"/api/applications/{endpoint}", headers={"x-advisory-user": "pending"})
+    assert response.status_code == 403

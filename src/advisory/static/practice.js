@@ -11,7 +11,8 @@
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const detail = payload.detail;
-      throw new Error((Array.isArray(detail) ? detail.map((item) => item.msg).join(" ") : typeof detail === "object" && detail ? detail.message : detail) || "Something went wrong. Try again.");
+      const message = Array.isArray(detail) ? detail.map(item => item.msg).join(" ") : detail?.message || detail;
+      throw Object.assign(new Error(message || "Something went wrong. Try again."), { status: response.status });
     }
     return payload;
   }
@@ -21,28 +22,37 @@
   $("[data-practice-application]").addEventListener("change", (event) => {
     const id = event.target.value;
     history.replaceState(null, "", id ? `/practice?application=${encodeURIComponent(id)}` : "/practice");
+    $("[data-choice-hint]").hidden = Boolean(id);
     deck.load(id).catch((error) => deck.setError(error.message));
   });
 
+  const firstApplications = window.AdvisoryWorkspace.applicationPicker(api, items => {
+    const additions = items.filter(item => !state.applications.some(existing => existing.id === item.id));
+    state.applications.push(...additions);
+    const select = $("[data-practice-application]");
+    additions.forEach(item => select.add(new Option(`${item.role} — ${item.company}`, item.id)));
+  });
   async function load() {
-    state.applications = await api("/api/applications");
+    const picker = await firstApplications();
+    state.applications = picker.items;
     const select = $("[data-practice-application]");
     select.replaceChildren(new Option(state.applications.length ? "Choose an application" : "No applications yet", ""));
     state.applications.forEach((item) => select.add(new Option(`${item.role} — ${item.company}`, item.id)));
-    const requested = new URLSearchParams(location.search).get("application");
-    const id = state.applications.some((item) => item.id === requested) ? requested : state.applications.length === 1 ? state.applications[0].id : "";
+    const onlyChoice = !picker.missingBookmark && state.applications.length === 1;
+    const id = picker.requested?.id || (onlyChoice ? state.applications[0].id : "");
     select.value = id;
     $("[data-loading-workspace]").hidden = true;
+    $("[data-choice-hint]").hidden = Boolean(id);
     await deck.load(id);
   }
   async function enter(session) {
     if (session.access !== "approved") throw new Error("Workspace access is not approved");
     if (session.role === "admin") $("[data-admin-link]").hidden = false;
     const gate = $("[data-auth-gate]"); if (gate) gate.hidden = true;
-    await load();
+    await load().catch(failLoad);
   }
   const gate = $("[data-auth-gate]");
-  const failLoad = (error) => { $("[data-loading-workspace]").textContent = error.message; };
+  const failLoad = error => window.AdvisoryWorkspace.loadError($("[data-loading-workspace]"), error, () => api("/api/session").then(enter));
   if (!gate) api("/api/session").then(enter).catch(failLoad);
   else window.addEventListener("load", () => {
     const errorNode = $("[data-auth-error]", gate);

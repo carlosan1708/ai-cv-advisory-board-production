@@ -1,4 +1,5 @@
 <div class="practice-deck" data-practice-deck>
+    <p data-deck-loading role="status" hidden></p>
     <p class="form-error" data-practice-error role="alert"></p>
 
     <section class="practice-body" data-practice-body hidden>
@@ -14,11 +15,11 @@
       <p class="practice-notice" data-practice-notice hidden></p>
 
       <div class="practice-filter" role="group" aria-label="Which cards to practise">
-        <button type="button" data-filter="due" class="active">Due now</button>
-        <button type="button" data-filter="all">All cards</button>
-        <button type="button" data-filter="1">Level 1</button>
-        <button type="button" data-filter="2">Level 2</button>
-        <button type="button" data-filter="3">Level 3</button>
+        <button type="button" data-filter="due" aria-pressed="true" class="active">Due now</button>
+        <button type="button" data-filter="all" aria-pressed="false">All cards</button>
+        <button type="button" data-filter="1" aria-pressed="false">Level 1</button>
+        <button type="button" data-filter="2" aria-pressed="false">Level 2</button>
+        <button type="button" data-filter="3" aria-pressed="false">Level 3</button>
       </div>
 
       <section class="flashcard" data-flashcard hidden aria-live="polite">

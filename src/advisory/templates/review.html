@@ -4,20 +4,21 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Guided review | AI CV Advisory Board</title>
   <meta name="description" content="Review a CV against a job with your advisory board and save the report on the application.">
-  <link rel="stylesheet" href="/static/app.css?v=13"><link rel="stylesheet" href="/static/tracker.css?v=14"><link rel="stylesheet" href="/static/review.css?v=5">
+  <link rel="stylesheet" href="/static/app.css?v=13"><link rel="stylesheet" href="/static/tracker.css?v=16"><link rel="stylesheet" href="/static/review.css?v=5">
   {% if auth_mode == "google" %}<script src="https://accounts.google.com/gsi/client" async defer></script>{% endif %}
 </head>
 <body class="tracker-page guided-review-page">
+  <a class="skip-link" href="#main-content">Skip to content</a>
   {% if auth_mode == "google" %}
   <section class="auth-gate" data-auth-gate data-client-id="{{ google_oauth_client_id }}"><div class="auth-panel"><a class="auth-back" href="/">&larr; Choose another mode</a><div class="auth-brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="overline">Private workspace</span></div><h1>Start a guided review.</h1><p>Sign in with an approved Google account to review your saved CVs against your applications.</p><div class="auth-signin" data-google-signin></div><div class="access-state" data-access-state hidden><strong data-access-title></strong><p data-access-copy></p><button class="button button-primary" type="button" data-request-access>Request access</button></div><small data-auth-error role="alert"></small></div></section>
   {% endif %}
   <header class="tracker-header workspace-header-nav">
     <a class="brand" href="/dashboard"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-copy"><strong>AI CV</strong><small>Career workspace</small></span></a>
-    <nav aria-label="Workspace navigation"><a href="/dashboard">Dashboard</a><a class="active" href="/review">Guided review</a><a href="/practice">Practice</a><a href="/cvs">CV Library</a><a href="/dashboard#history">History</a><a href="/admin" data-admin-link hidden>Access</a></nav>
+    {% include "_workspace_nav.html" %}
     <a class="button button-secondary button-small" href="/dashboard">Back to dashboard</a>
   </header>
 
-  <main class="review-shell">
+  <main id="main-content" tabindex="-1" class="review-shell">
     <div class="workspace-title">
       <span class="overline">Guided review &middot; saved to your pipeline</span>
       <h1>Get the board's view on a job.</h1>
@@ -28,7 +29,8 @@
       <div class="progress-step" data-step-indicator="2"><span class="progress-marker">2</span><div><strong>CV</strong><small>From your library</small></div></div>
       <div class="progress-step" data-step-indicator="3"><span class="progress-marker">3</span><div><strong>Review</strong><small>Check and run</small></div></div>
     </nav>
-    <p class="workspace-loading" data-loading-workspace>Loading your workspace&hellip;</p>
+    <p class="workspace-loading" role="status" data-loading-workspace>Loading your workspace&hellip;</p>
+    <p role="status" data-bookmark-notice hidden>The bookmarked application is no longer available.</p>
 
     <section class="review-panel" data-step="1" aria-labelledby="step-job-title">
       <div class="panel-heading"><span class="stage-label">Step 1 of 3</span><h2 id="step-job-title" tabindex="-1">Which job is this for?</h2></div>
@@ -36,9 +38,9 @@
         <label><input type="radio" name="job_mode" value="new" checked data-job-mode data-testid="job-mode-new"><span><strong>A new posting</strong><small>Adds it to your pipeline</small></span></label>
         <label><input type="radio" name="job_mode" value="existing" data-job-mode data-testid="job-mode-existing"><span><strong>An application I'm tracking</strong><small data-existing-count>Pick from your pipeline</small></span></label>
       </div>
-      <label class="stacked-label existing-picker" data-existing-picker hidden>Application
+      <div data-existing-picker hidden><label class="stacked-label existing-picker">Application
         <select data-application-select data-testid="guided-application"></select>
-      </label>
+      </label><button type="button" class="text-action" data-more-applications hidden>Load more applications</button><span role="status" data-picker-status></span></div>
       <div class="job-source-card">
         <div class="job-source-heading"><strong>Job posting</strong><span data-source-hint>One is enough</span></div>
         <div class="source-tabs" role="tablist" aria-label="Job posting source">
@@ -115,8 +117,8 @@
       <small>Please keep this page open.</small>
     </section>
   </main>
-  <nav class="mobile-workspace-nav" aria-label="Mobile workspace navigation"><a href="/dashboard">Dashboard</a><a class="active" href="/review">Review</a><a href="/practice">Practice</a><a href="/cvs">CVs</a></nav>
   <script type="application/json" id="advisors-data">{{ advisors_data | tojson }}</script>
-  <script src="/static/review.js?v=6" defer></script>
+  <script src="/static/workspace.js?v=2" defer></script>
+  <script src="/static/review.js?v=8" defer></script>
 </body>
 </html>

@@ -28,7 +28,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "src"]
 addopts = "--strict-markers --cov=src/advisory --cov-report=term-missing --cov-fail-under=85"
 
 [tool.coverage.run]

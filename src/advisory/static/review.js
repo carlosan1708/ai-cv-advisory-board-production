@@ -14,7 +14,7 @@
     if (!response.ok) {
       const detail = payload.detail;
       const message = Array.isArray(detail) ? detail.map((item) => item.msg).join(" ") : typeof detail === "object" && detail ? detail.message : detail;
-      throw new Error(message || "Something went wrong. Try again.");
+      throw Object.assign(new Error(message || "Something went wrong. Try again."), { status: response.status });
     }
     return payload;
   }
@@ -35,7 +35,7 @@
     });
     if (step === 3) renderSummary();
     $(`[data-step="${step}"] h2`)?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
   }
   async function withBusy(button, label, work) {
     const original = button.innerHTML; button.disabled = true; button.textContent = label;
@@ -51,7 +51,7 @@
 
   function setSource(source) {
     activeSource = source;
-    $$("[data-source-tab]").forEach((tab) => { const on = tab.dataset.sourceTab === source; tab.classList.toggle("active", on); tab.setAttribute("aria-selected", String(on)); });
+    $$("[data-source-tab]").forEach((tab) => { const on = tab.dataset.sourceTab === source; tab.classList.toggle("active", on); tab.setAttribute("aria-selected", String(on)); tab.tabIndex = on ? 0 : -1; });
     $$("[data-source-panel]").forEach((panel) => { panel.hidden = panel.dataset.sourcePanel !== source; });
     previewStatus("");
   }
@@ -74,7 +74,7 @@
     const existing = $('[data-job-mode][value="existing"]');
     existing.disabled = state.applications.length === 0;
     $("[data-existing-count]").textContent = state.applications.length
-      ? `${state.applications.length} in your pipeline`
+      ? `${state.applications.length} loaded`
       : "None yet";
   }
   function updateTarget() {
@@ -159,7 +159,11 @@
     state.cvs.forEach((version) => {
       const label = el("label", "choice-card");
       const input = el("input"); input.type = "radio"; input.name = "cv_choice"; input.value = version.id; input.checked = version.id === state.cvId;
-      input.addEventListener("change", () => { state.cvId = version.id; renderCvOptions(); });
+      input.addEventListener("change", () => {
+        list.querySelector(".choice-card.selected")?.classList.remove("selected");
+        state.cvId = version.id;
+        label.classList.add("selected");
+      });
       const copy = el("span", "choice-copy");
       copy.append(el("strong", "", version.label), el("small", "", `${version.filename} · ${new Date(version.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}${version.parent_version_id ? " · revised" : ""}`));
       label.classList.toggle("selected", input.checked);
@@ -264,7 +268,7 @@
     $('[data-step="3"]').classList.remove("visible");
     $("[data-review-progress]").hidden = false;
     $("[data-progress-title]").textContent = "Saving the application…";
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
     try {
       const { application, jobText } = await saveApplication();
       $("[data-progress-title]").textContent = "Your board is reviewing the evidence…";
@@ -277,14 +281,19 @@
   });
 
   // ---------- Start ----------
+  const firstApplications = window.AdvisoryWorkspace.applicationPicker(api, items => {
+    const additions = items.filter(item => !state.applications.some(existing => existing.id === item.id));
+    state.applications.push(...additions);
+    renderApplications($("[data-application-select]").value);
+  });
   async function load() {
-    const [cvs, applications] = await Promise.all([api("/api/cv-versions"), api("/api/applications")]);
-    state.cvs = cvs; state.applications = applications;
+    const [cvs, picker] = await Promise.all([api("/api/cv-versions"), firstApplications()]);
+    state.cvs = cvs; state.applications = picker.items;
     state.cvId = cvs[0]?.id || "";
     renderApplications(); renderAdvisors();
     $("[data-loading-workspace]").hidden = true;
-    const requested = applications.find((item) => item.id === new URLSearchParams(location.search).get("application"));
-    if (!requested) { setMode("new"); showStep(1); return; }
+    const requested = picker.requested;
+    if (!requested) { setMode(picker.missingBookmark ? "existing" : "new"); showStep(1); return; }
     // Started from an application: skip whatever is already known.
     renderApplications(requested.id); setMode("existing");
     if (requested.cv_version_id) state.cvId = requested.cv_version_id;
@@ -297,10 +306,10 @@
     if (session.access !== "approved") throw new Error("Workspace access is not approved");
     if (session.role === "admin") $("[data-admin-link]").hidden = false;
     const gate = $("[data-auth-gate]"); if (gate) gate.hidden = true;
-    await load();
+    await load().catch(failLoad);
   }
   const gate = $("[data-auth-gate]");
-  const failLoad = (error) => { $("[data-loading-workspace]").textContent = error.message; };
+  const failLoad = error => window.AdvisoryWorkspace.loadError($("[data-loading-workspace]"), error, () => api("/api/session").then(enter));
   if (!gate) api("/api/session").then(enter).catch(failLoad);
   else window.addEventListener("load", () => {
     const errorNode = $("[data-auth-error]", gate);

@@ -78,13 +78,27 @@ window.PracticeDeck = (() => {
       } catch (error) { setError(error.message); }
     }
 
+    let deckRequest = 0;
     async function load(applicationId) {
+      const request = ++deckRequest;
       state.applicationId = applicationId || "";
       setError(""); setNotice("");
-      if (!state.applicationId) { $("[data-practice-body]").hidden = true; return; }
-      applyDeck(await api(`/api/applications/${state.applicationId}/practice`));
-      $("[data-practice-body]").hidden = false;
-      renderStats(); buildQueue(); renderCard();
+      const body = $("[data-practice-body]");
+      const loading = $("[data-deck-loading]");
+      body.hidden = true;
+      loading.hidden = !applicationId;
+      if (!applicationId) return;
+      loading.textContent = "Loading practice cards…";
+      try {
+        const payload = await api(`/api/applications/${applicationId}/practice`);
+        if (request !== deckRequest) return;
+        applyDeck(payload);
+        body.hidden = false;
+        loading.hidden = true;
+        renderStats(); buildQueue(); renderCard();
+      } catch (error) {
+        if (request === deckRequest) window.AdvisoryWorkspace.loadError(loading, error, () => load(applicationId));
+      }
     }
 
     $("[data-generate-level]").addEventListener("change", (event) => { event.target.dataset.touched = "true"; });
@@ -94,14 +108,21 @@ window.PracticeDeck = (() => {
         const payload = await api(`/api/applications/${state.applicationId}/practice/generate`, { method: "POST", ...json({ difficulty: Number($("[data-generate-level]").value), count: 5 }) });
         applyDeck(payload); renderStats();
         setNotice(payload.notice || (payload.added ? `Added ${payload.added} new card${payload.added === 1 ? "" : "s"}.` : "No new cards — the deck already covers these questions. Try another level."));
-        state.filter = "due"; $$("[data-filter]").forEach((item) => item.classList.toggle("active", item.dataset.filter === "due"));
+        state.filter = "due"; markFilter();
         buildQueue(); renderCard();
       } catch (error) { setError(error.message); }
       finally { button.disabled = false; button.textContent = label; }
     });
+    function markFilter() {
+      $$("[data-filter]").forEach(item => {
+        const active = item.dataset.filter === state.filter;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-pressed", String(active));
+      });
+    }
     $$("[data-filter]").forEach((button) => button.addEventListener("click", () => {
       state.filter = button.dataset.filter;
-      $$("[data-filter]").forEach((item) => item.classList.toggle("active", item === button));
+      markFilter();
       buildQueue(); renderCard();
     }));
     $("[data-flip]").addEventListener("click", flip);

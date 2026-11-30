@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from heapq import nlargest
 from threading import RLock
 from typing import Protocol
 from uuid import uuid4
@@ -8,10 +9,13 @@ from uuid import uuid4
 from advisory.career import (
     Application,
     ApplicationCreate,
+    ApplicationPage,
+    ApplicationStatus,
     ApplicationUpdate,
     CvVersion,
     WorkspaceArchive,
     WorkspaceArchiveDetail,
+    page_boundary,
 )
 
 
@@ -24,6 +28,10 @@ class EmptyWorkspaceError(ValueError):
 
 
 class CareerRepository(Protocol):
+    def application_page(
+        self, owner_id: str, status: ApplicationStatus | None, limit: int, cursor: str | None
+    ) -> ApplicationPage: ...
+    def application_totals(self, owner_id: str) -> dict[ApplicationStatus, int]: ...
     def list_applications(self, owner_id: str) -> list[Application]: ...
     def get_application(self, owner_id: str, application_id: str) -> Application: ...
     def create_application(self, owner_id: str, payload: ApplicationCreate) -> Application: ...
@@ -68,6 +76,29 @@ class InMemoryCareerRepository:
                 if owner == owner_id and item.archive_id is None
             ]
         return sorted(values, key=lambda item: item.updated_at, reverse=True)
+
+    def application_page(
+        self, owner_id: str, status: ApplicationStatus | None, limit: int, cursor: str | None
+    ) -> ApplicationPage:
+        boundary = page_boundary(cursor, owner_id, status)
+        after = (datetime.fromisoformat(boundary[0]), boundary[1]) if boundary else None
+        with self._lock:
+            eligible = (
+                item for (owner, _), item in self._applications.items()
+                if owner == owner_id and item.archive_id is None
+                and (status is None or item.status == status)
+                and (after is None or (item.updated_at, item.id) < after)
+            )
+            items = nlargest(limit + 1, eligible, key=lambda item: (item.updated_at, item.id))
+            return ApplicationPage.build(items, limit, owner_id, status)
+
+    def application_totals(self, owner_id: str) -> dict[ApplicationStatus, int]:
+        totals = {status: 0 for status in ApplicationStatus}
+        with self._lock:
+            for (owner, _), item in self._applications.items():
+                if owner == owner_id and item.archive_id is None:
+                    totals[item.status] += 1
+        return totals
 
     def get_application(self, owner_id: str, application_id: str) -> Application:
         with self._lock:
